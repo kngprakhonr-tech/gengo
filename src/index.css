@@ -1,0 +1,142 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  body {
+    font-family: 'Nunito', 'IBM Plex Sans Thai', system-ui, -apple-system, sans-serif;
+    background-color: #f2f7ea;
+    color: #2c3424;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* Duolingo-style 3D Tactile Buttons using User's Pastel Green / Pink / Yellow Palette */
+.duo-btn-green {
+  background-color: #95c459;
+  color: #ffffff;
+  border-bottom: 4px solid #6e9938;
+  transition: transform 0.08s ease, border-bottom-width 0.08s ease, filter 0.12s ease;
+}
+.duo-btn-green:hover:not(:disabled) {
+  filter: brightness(1.04);
+}
+.duo-btn-green:active:not(:disabled) {
+  transform: translateY(3px);
+  border-bottom-width: 1px;
+}
+
+.duo-btn-pink {
+  background-color: #f5a7ac;
+  color: #5c1f25;
+  border-bottom: 4px solid #d97c83;
+  transition: transform 0.08s ease, border-bottom-width 0.08s ease, filter 0.12s ease;
+}
+.duo-btn-pink:hover:not(:disabled) {
+  filter: brightness(1.03);
+}
+.duo-btn-pink:active:not(:disabled) {
+  transform: translateY(3px);
+  border-bottom-width: 1px;
+}
+
+.duo-btn-yellow {
+  background-color: #fde8a6;
+  color: #6b4c08;
+  border-bottom: 4px solid #dfc164;
+  transition: transform 0.08s ease, border-bottom-width 0.08s ease, filter 0.12s ease;
+}
+.duo-btn-yellow:hover:not(:disabled) {
+  filter: brightness(1.03);
+}
+.duo-btn-yellow:active:not(:disabled) {
+  transform: translateY(3px);
+  border-bottom-width: 1px;
+}
+
+.duo-btn-white {
+  background-color: #ffffff;
+  color: #36412b;
+  border: 2px solid #e4ecd8;
+  border-bottom: 4px solid #d2dec0;
+  transition: transform 0.08s ease, border-bottom-width 0.08s ease, background-color 0.12s ease;
+}
+.duo-btn-white:hover:not(:disabled) {
+  background-color: #fafdf6;
+}
+.duo-btn-white:active:not(:disabled) {
+  transform: translateY(2px);
+  border-bottom-width: 2px;
+}
+
+.duo-card {
+  background-color: #ffffff;
+  border: 2px solid #e7eedd;
+  border-bottom: 4px solid #dce6ce;
+}
+
+@keyframes frogBounce {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+  }
+  50% {
+    transform: translateY(-6px) scale(1.02);
+  }
+}
+
+@keyframes pulseSoft {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 0.25;
+  }
+}
+
+@keyframes scanLine {
+  0% {
+    top: 10%;
+    opacity: 0.3;
+  }
+  50% {
+    top: 86%;
+    opacity: 0.9;
+  }
+  100% {
+    top: 10%;
+    opacity: 0.3;
+  }
+}
+
+.animate-frog-bounce {
+  animation: frogBounce 2.2s ease-in-out infinite;
+}
+
+.animate-pulse-soft {
+  animation: pulseSoft 2s ease-in-out infinite;
+}
+
+.animate-scan-line {
+  animation: scanLine 2.4s ease-in-out infinite;
+}
+
+/* Hide scrollbars cleanly on mobile horizontal chips */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
