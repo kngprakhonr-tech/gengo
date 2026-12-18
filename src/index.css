@@ -2,34 +2,105 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --ks-canvas: #f2f7ea;
+  --ks-surface: #fffdf8;
+  --ks-surface-raised: #ffffff;
+  --ks-surface-subtle: #eef5e4;
+  --ks-border: #dce6ce;
+  --ks-border-strong: #c3d4ac;
+
+  --ks-ink: #2c3424;
+  --ks-ink-secondary: #48563c;
+  --ks-ink-muted: #5a694c;
+
+  --ks-primary: #95c459;
+  --ks-primary-hover: #88b94b;
+  --ks-primary-depth: #6e9938;
+  --ks-primary-ink: #2c3424;
+  --ks-primary-soft: #ecf6dd;
+
+  --ks-correction: #f5a7ac;
+  --ks-correction-soft: #fcecee;
+  --ks-correction-depth: #d67d84;
+  --ks-correction-ink: #5c1f25;
+
+  --ks-reward: #ffe394;
+  --ks-reward-soft: #fff7dc;
+  --ks-reward-depth: #d8b452;
+  --ks-reward-ink: #4a3406;
+
+  --ks-focus: #245534;
+
+  --ks-dur-press: 80ms;
+  --ks-dur-pane: 180ms;
+  --ks-dur-retry: 160ms;
+  --ks-dur-reward: 650ms;
+  --ks-dur-blossom: 850ms;
+  --ks-dur-wardrobe: 260ms;
+  --ks-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 @layer base {
   html,
-  body,
-  #root {
-    height: 100%;
-    width: 100%;
+  body {
     margin: 0;
     padding: 0;
-    overflow: hidden;
+    min-height: 100%;
+    background-color: var(--ks-canvas);
+    color: var(--ks-ink);
   }
 
   body {
     font-family: 'Nunito', 'IBM Plex Sans Thai', system-ui, -apple-system, sans-serif;
-    background-color: #f2f7ea;
-    color: #2c3424;
+    font-size: 1rem;
+    line-height: 1.625rem;
+    letter-spacing: 0;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  button,
+  [role='button'],
+  a,
+  input,
+  select,
+  textarea {
+    touch-action: manipulation;
   }
 }
 
-/* Duolingo-style 3D Tactile Buttons using User's Pastel Green / Pink / Yellow Palette */
+.ks-shell-height {
+  height: 100vh;
+  height: 100dvh;
+}
+
+.ks-focus-ring:focus-visible,
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid var(--ks-focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--ks-surface);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tactile Buttons (accessible ink contrast >= 6.35:1 on primary green) */
 .duo-btn-green {
-  background-color: #95c459;
-  color: #ffffff;
-  border-bottom: 4px solid #6e9938;
-  transition: transform 0.08s ease, border-bottom-width 0.08s ease, filter 0.12s ease;
+  background-color: var(--ks-primary);
+  color: var(--ks-primary-ink);
+  border: 2px solid var(--ks-primary-depth);
+  border-bottom: 4px solid var(--ks-primary-depth);
+  transition-property: transform, border-bottom-width, background-color, border-color;
+  transition-duration: var(--ks-dur-press);
+  transition-timing-function: ease-out;
 }
 .duo-btn-green:hover:not(:disabled) {
-  filter: brightness(1.04);
+  background-color: var(--ks-primary-hover);
 }
 .duo-btn-green:active:not(:disabled) {
   transform: translateY(3px);
@@ -37,13 +108,16 @@
 }
 
 .duo-btn-pink {
-  background-color: #f5a7ac;
-  color: #5c1f25;
-  border-bottom: 4px solid #d97c83;
-  transition: transform 0.08s ease, border-bottom-width 0.08s ease, filter 0.12s ease;
+  background-color: var(--ks-correction);
+  color: var(--ks-correction-ink);
+  border: 2px solid var(--ks-correction-depth);
+  border-bottom: 4px solid var(--ks-correction-depth);
+  transition-property: transform, border-bottom-width, background-color, border-color;
+  transition-duration: var(--ks-dur-press);
+  transition-timing-function: ease-out;
 }
 .duo-btn-pink:hover:not(:disabled) {
-  filter: brightness(1.03);
+  background-color: #f0959b;
 }
 .duo-btn-pink:active:not(:disabled) {
   transform: translateY(3px);
@@ -51,13 +125,16 @@
 }
 
 .duo-btn-yellow {
-  background-color: #fde8a6;
-  color: #6b4c08;
-  border-bottom: 4px solid #dfc164;
-  transition: transform 0.08s ease, border-bottom-width 0.08s ease, filter 0.12s ease;
+  background-color: var(--ks-reward);
+  color: var(--ks-reward-ink);
+  border: 2px solid var(--ks-reward-depth);
+  border-bottom: 4px solid var(--ks-reward-depth);
+  transition-property: transform, border-bottom-width, background-color, border-color;
+  transition-duration: var(--ks-dur-press);
+  transition-timing-function: ease-out;
 }
 .duo-btn-yellow:hover:not(:disabled) {
-  filter: brightness(1.03);
+  background-color: #fdd875;
 }
 .duo-btn-yellow:active:not(:disabled) {
   transform: translateY(3px);
@@ -65,14 +142,16 @@
 }
 
 .duo-btn-white {
-  background-color: #ffffff;
-  color: #36412b;
-  border: 2px solid #e4ecd8;
-  border-bottom: 4px solid #d2dec0;
-  transition: transform 0.08s ease, border-bottom-width 0.08s ease, background-color 0.12s ease;
+  background-color: var(--ks-surface-raised);
+  color: var(--ks-ink);
+  border: 2px solid var(--ks-border);
+  border-bottom: 4px solid var(--ks-border-strong);
+  transition-property: transform, border-bottom-width, background-color, border-color;
+  transition-duration: var(--ks-dur-press);
+  transition-timing-function: ease-out;
 }
 .duo-btn-white:hover:not(:disabled) {
-  background-color: #fafdf6;
+  background-color: var(--ks-surface-subtle);
 }
 .duo-btn-white:active:not(:disabled) {
   transform: translateY(2px);
@@ -80,56 +159,175 @@
 }
 
 .duo-card {
-  background-color: #ffffff;
-  border: 2px solid #e7eedd;
-  border-bottom: 4px solid #dce6ce;
+  background-color: var(--ks-surface);
+  border: 2px solid var(--ks-border);
+  border-bottom: 4px solid var(--ks-border-strong);
 }
 
-@keyframes frogBounce {
-  0%, 100% {
-    transform: translateY(0px) scale(1);
+/* Motion Sheet Choreography (Section 06) */
+@keyframes ksPaneEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
   }
-  50% {
-    transform: translateY(-6px) scale(1.02);
-  }
-}
-
-@keyframes pulseSoft {
-  0%, 100% {
-    transform: scale(1);
-    opacity: 0.7;
-  }
-  50% {
-    transform: scale(1.12);
-    opacity: 0.25;
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
-@keyframes scanLine {
+@keyframes ksRetryReveal {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ksFrogHop {
   0% {
-    top: 10%;
-    opacity: 0.3;
+    transform: translateY(0) scaleY(1);
   }
-  50% {
-    top: 86%;
-    opacity: 0.9;
+  20% {
+    transform: translateY(2px) scaleY(0.94);
+  }
+  52% {
+    transform: translateY(-12px) scaleY(1.04);
+  }
+  82% {
+    transform: translateY(1px) scaleY(0.97);
   }
   100% {
-    top: 10%;
-    opacity: 0.3;
+    transform: translateY(0) scaleY(1);
   }
 }
 
-.animate-frog-bounce {
-  animation: frogBounce 2.2s ease-in-out infinite;
+@keyframes ksBlossomBloom {
+  0% {
+    opacity: 0.4;
+    transform: scale(0.72) rotate(-14deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.06) rotate(4deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
 }
 
-.animate-pulse-soft {
-  animation: pulseSoft 2s ease-in-out infinite;
+@keyframes ksPondRipple {
+  0% {
+    opacity: 0.65;
+    transform: scale(0.75);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.45);
+  }
 }
 
-.animate-scan-line {
-  animation: scanLine 2.4s ease-in-out infinite;
+.ks-pane-enter {
+  animation: ksPaneEnter var(--ks-dur-pane) var(--ks-ease-out);
+}
+
+.ks-retry-reveal {
+  animation: ksRetryReveal var(--ks-dur-retry) var(--ks-ease-out);
+}
+
+.ks-hop-reward {
+  animation: ksFrogHop var(--ks-dur-reward) var(--ks-ease-out);
+}
+
+.ks-blossom-open {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: ksBlossomBloom var(--ks-dur-blossom) var(--ks-ease-out);
+}
+
+.ks-pond-ripple {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ksPondRipple var(--ks-dur-blossom) var(--ks-ease-out);
+}
+
+.ks-wardrobe-stage {
+  perspective: 720px;
+}
+
+.ks-wardrobe-card {
+  transition-property: transform;
+  transition-duration: var(--ks-dur-wardrobe);
+  transition-timing-function: var(--ks-ease-out);
+  transform-style: preserve-3d;
+}
+
+.ks-wardrobe-tilted {
+  transform: rotateY(8deg);
+}
+
+/* Reduced motion: OS preference or in-app override */
+@media (prefers-reduced-motion: reduce) {
+  .ks-pane-enter,
+  .ks-retry-reveal,
+  .ks-hop-reward,
+  .ks-blossom-open,
+  .ks-pond-ripple,
+  .animate-bounce,
+  .animate-pulse,
+  .animate-spin {
+    animation: none !important;
+  }
+
+  .duo-btn-green:active:not(:disabled),
+  .duo-btn-pink:active:not(:disabled),
+  .duo-btn-yellow:active:not(:disabled),
+  .duo-btn-white:active:not(:disabled) {
+    transform: none;
+    border-bottom-width: 4px;
+    border-color: var(--ks-ink);
+  }
+
+  .ks-wardrobe-tilted {
+    transform: none;
+  }
+
+  * {
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+:root[data-reduced-motion='true'] .ks-pane-enter,
+:root[data-reduced-motion='true'] .ks-retry-reveal,
+:root[data-reduced-motion='true'] .ks-hop-reward,
+:root[data-reduced-motion='true'] .ks-blossom-open,
+:root[data-reduced-motion='true'] .ks-pond-ripple,
+:root[data-reduced-motion='true'] .animate-bounce,
+:root[data-reduced-motion='true'] .animate-pulse {
+  animation: none !important;
+}
+
+:root[data-reduced-motion='true'] .duo-btn-green:active:not(:disabled),
+:root[data-reduced-motion='true'] .duo-btn-pink:active:not(:disabled),
+:root[data-reduced-motion='true'] .duo-btn-yellow:active:not(:disabled),
+:root[data-reduced-motion='true'] .duo-btn-white:active:not(:disabled) {
+  transform: none;
+  border-bottom-width: 4px;
+  border-color: var(--ks-ink);
+}
+
+:root[data-reduced-motion='true'] .ks-wardrobe-tilted {
+  transform: none;
+}
+
+:root[data-reduced-motion='true'] * {
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
 }
 
 /* Hide scrollbars cleanly on mobile horizontal chips */

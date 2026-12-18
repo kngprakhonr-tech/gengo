@@ -28,9 +28,23 @@ export interface PredictSignResult {
   system: SignSystem;
 }
 
-const PROGRESS_KEY = 'kerosign_progress_v1';
-const USER_KEY = 'kerosign_user_v1';
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL as string | undefined;
+export const PROGRESS_KEY = 'kerosign_progress_v1';
+export const USER_KEY = 'kerosign_user_v1';
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim() || undefined;
+
+type StorageErrorListener = (failed: boolean) => void;
+const storageListeners = new Set<StorageErrorListener>();
+
+export function subscribeStorageError(listener: StorageErrorListener): () => void {
+  storageListeners.add(listener);
+  return () => {
+    storageListeners.delete(listener);
+  };
+}
+
+function notifyStorageError(failed: boolean): void {
+  storageListeners.forEach((fn) => fn(failed));
+}
 
 export const DEFAULT_USER: UserProfile = {
   id: 'guest',
@@ -52,31 +66,62 @@ export const DEFAULT_PROGRESS: UserProgress = {
   streak: 1,
 };
 
+export function isBackendAuthConfigured(): boolean {
+  return Boolean(API_BASE_URL);
+}
+
 export function loadUser(): UserProfile {
   try {
     const raw = localStorage.getItem(USER_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<UserProfile>;
       return {
-        id: parsed.id || 'guest',
-        name: parsed.name || DEFAULT_USER.name,
-        email: parsed.email || '',
+        id: typeof parsed.id === 'string' && parsed.id.trim() ? parsed.id : 'guest',
+        name:
+          typeof parsed.name === 'string' && parsed.name.trim()
+            ? parsed.name.trim()
+            : DEFAULT_USER.name,
+        email: typeof parsed.email === 'string' ? parsed.email : '',
         avatar: parsed.avatar || 'peace',
         isGuest: parsed.isGuest ?? true,
       };
     }
   } catch {
-    // ignore storage errors
+    notifyStorageError(true);
   }
   return { ...DEFAULT_USER };
 }
 
-export function saveUser(user: UserProfile): void {
+export function saveUserSafe(user: UserProfile): boolean {
   try {
     localStorage.setItem(USER_KEY, JSON.stringify(user));
+    return true;
   } catch {
-    // ignore storage errors
+    notifyStorageError(true);
+    return false;
   }
+}
+
+export function saveUser(user: UserProfile): void {
+  saveUserSafe(user);
+}
+
+export function saveLocalProfile(input: {
+  name: string;
+  avatar: FrogStickerName;
+  existing?: UserProfile;
+}): { ok: boolean; user: UserProfile } {
+  const cleanName = input.name.trim() || DEFAULT_USER.name;
+  const base = input.existing ?? loadUser();
+  const nextUser: UserProfile = {
+    id: base.id || 'guest',
+    name: cleanName,
+    email: base.isGuest ? '' : base.email,
+    avatar: input.avatar,
+    isGuest: base.isGuest,
+  };
+  const ok = saveUserSafe(nextUser);
+  return { ok, user: nextUser };
 }
 
 export function loadProgress(): UserProgress {
@@ -87,35 +132,59 @@ export function loadProgress(): UserProgress {
       return {
         signSystem: parsed.signSystem === 'isl' ? 'isl' : 'thsl',
         hasSwitchedSystem: Boolean(parsed.hasSwitchedSystem),
-        completedLessons: Array.isArray(parsed.completedLessons) ? parsed.completedLessons : [],
-        claimedChests: Array.isArray(parsed.claimedChests) ? parsed.claimedChests : [],
-        claimedQuests: Array.isArray(parsed.claimedQuests) ? parsed.claimedQuests : [],
-        xp: typeof parsed.xp === 'number' ? parsed.xp : 40,
-        gems: typeof parsed.gems === 'number' ? parsed.gems : 50,
-        hearts: typeof parsed.hearts === 'number' ? parsed.hearts : 5,
-        streak: typeof parsed.streak === 'number' ? parsed.streak : 1,
+        completedLessons: Array.isArray(parsed.completedLessons)
+          ? parsed.completedLessons.filter((v): v is string => typeof v === 'string')
+          : [],
+        claimedChests: Array.isArray(parsed.claimedChests)
+          ? parsed.claimedChests.filter((v): v is number => typeof v === 'number')
+          : [],
+        claimedQuests: Array.isArray(parsed.claimedQuests)
+          ? parsed.claimedQuests.filter((v): v is string => typeof v === 'string')
+          : [],
+        xp: typeof parsed.xp === 'number' && Number.isFinite(parsed.xp) ? parsed.xp : 40,
+        gems: typeof parsed.gems === 'number' && Number.isFinite(parsed.gems) ? parsed.gems : 50,
+        hearts:
+          typeof parsed.hearts === 'number' && Number.isFinite(parsed.hearts)
+            ? parsed.hearts
+            : 5,
+        streak:
+          typeof parsed.streak === 'number' && Number.isFinite(parsed.streak)
+            ? parsed.streak
+            : 1,
       };
     }
   } catch {
-    // ignore storage errors
+    notifyStorageError(true);
   }
   return { ...DEFAULT_PROGRESS };
 }
 
 export async function saveProgress(progress: UserProgress): Promise<void> {
+  const payload: UserProgress = {
+    signSystem: progress.signSystem,
+    hasSwitchedSystem: progress.hasSwitchedSystem,
+    completedLessons: progress.completedLessons,
+    claimedChests: progress.claimedChests,
+    claimedQuests: progress.claimedQuests,
+    xp: progress.xp,
+    gems: progress.gems,
+    hearts: progress.hearts,
+    streak: progress.streak,
+  };
+
   try {
-    localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress));
+    localStorage.setItem(PROGRESS_KEY, JSON.stringify(payload));
   } catch {
-    // ignore storage errors
+    notifyStorageError(true);
   }
 
-  // Ready for real Backend sync when VITE_API_BASE_URL is configured
+  // Ready for real Backend sync when VITE_API_BASE_URL is configured (existing payload only)
   if (API_BASE_URL) {
     try {
       await fetch(`${API_BASE_URL}/api/progress`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(progress),
+        body: JSON.stringify(payload),
       });
     } catch {
       // fallback stays safely persisted in localStorage
@@ -129,28 +198,19 @@ export async function loginOrRegister(payload: {
   password: string;
   name?: string;
 }): Promise<UserProfile> {
-  if (API_BASE_URL) {
-    const res = await fetch(`${API_BASE_URL}/api/auth/${payload.mode}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    if (!res.ok) throw new Error('เข้าสู่ระบบไม่สำเร็จ');
-    const user = (await res.json()) as UserProfile;
-    saveUser(user);
-    return user;
+  if (!API_BASE_URL) {
+    throw new Error('ระบบบัญชีออนไลน์ยังไม่ได้ตั้งค่า ใช้โปรไฟล์บนเครื่องแทนได้ทันที');
   }
 
-  // Frontend mock auth until Backend is connected
-  const fallbackName =
-    payload.name?.trim() || payload.email.split('@')[0] || 'ผู้ใช้ KeroSign';
-  const user: UserProfile = {
-    id: `local_${Date.now()}`,
-    name: fallbackName,
-    email: payload.email.trim(),
-    avatar: 'hero',
-    isGuest: false,
-  };
+  const res = await fetch(`${API_BASE_URL}/api/auth/${payload.mode}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    throw new Error('เข้าสู่ระบบไม่สำเร็จ กรุณาตรวจสอบอีเมลและรหัสผ่าน');
+  }
+  const user = (await res.json()) as UserProfile;
   saveUser(user);
   return user;
 }

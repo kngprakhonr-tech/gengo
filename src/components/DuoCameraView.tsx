@@ -1,8 +1,13 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   BookOpen,
   Camera,
   CameraOff,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  FlipHorizontal2,
   RefreshCw,
   RotateCcw,
   Square,
@@ -10,57 +15,60 @@ import {
   Volume2,
 } from 'lucide-react';
 import { SIGN_ENTRIES } from '../data/signData';
-import { DetectedToken, SignEntry, SignSystem } from '../types/sign';
-import { FrogSticker } from './FrogSticker';
+import { useCameraStream } from '../hooks/useCameraStream';
+import {
+  DetectedToken,
+  PlaybackSpeed,
+  PracticeLaunchContext,
+  SignEntry,
+  SignSystem,
+  UiLanguage,
+} from '../types/sign';
+import { getSignSystemLabel, getUiCopy } from '../utils/i18n';
+import { getSignPrimaryLabel, resolveSignMedia } from '../utils/signMedia';
+import { playTap } from '../utils/soundFx';
+import { ActionButton } from './ActionButton';
+import { SignStage } from './SignStage';
 
 interface DuoCameraViewProps {
-  signSystem: SignSystem;
+  isActiveTab: boolean;
+  practiceContext: PracticeLaunchContext;
+  uiLanguage: UiLanguage;
+  reducedMotion: boolean;
   tokens: DetectedToken[];
-  focusedSignId: string;
-  onSelectToken?: (signId: string) => void;
-  onSimulateDetect: (signId: string) => void;
-  onToggleSignSystem?: () => void;
-  onUndo: () => void;
-  onClear: () => void;
+  customWords: string[];
+  onAddToken: (signId: string) => void;
+  onAddCustomPhrase: (text: string) => void;
+  onUndoPhrase: () => void;
+  onClearPhrase: () => void;
+  onSelectSign: (signId: string) => void;
+  onSpeedChange: (speed: PlaybackSpeed) => void;
+  onToggleSignSystem: () => void;
   onOpenInDictionary: (signId: string) => void;
-}
-
-type ZoomPreset = 0.5 | 1 | 2;
-
-interface ExtendedMediaTrackCapabilities extends MediaTrackCapabilities {
-  zoom?: { min: number; max: number; step?: number };
-}
-
-interface ExtendedMediaTrackConstraintSet extends MediaTrackConstraintSet {
-  zoom?: number;
+  onReturnBack?: () => void;
+  onLogSelfPractice: (system: SignSystem, signId: string) => void;
 }
 
 export const DuoCameraView: React.FC<DuoCameraViewProps> = ({
-  signSystem,
+  isActiveTab,
+  practiceContext,
+  uiLanguage,
+  reducedMotion,
   tokens,
-  focusedSignId,
-  onSimulateDetect,
+  customWords,
+  onAddToken,
+  onAddCustomPhrase,
+  onUndoPhrase,
+  onClearPhrase,
+  onSelectSign,
+  onSpeedChange,
   onToggleSignSystem,
-  onUndo,
-  onClear,
   onOpenInDictionary,
+  onReturnBack,
+  onLogSelfPractice,
 }) => {
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const mountedRef = useRef<boolean>(true);
-
-  const [cameraOn, setCameraOn] = useState(false);
-  const [facingMode, setFacingMode] = useState<'user' | 'environment'>('user');
-  const [zoomLevel, setZoomLevel] = useState<ZoomPreset>(0.5);
-  const [hwWideActive, setHwWideActive] = useState(false);
-  const [hwZoomApplied, setHwZoomApplied] = useState<number | null>(null);
-  const [cameraError, setCameraError] = useState<string | null>(null);
-
-  const [typedText, setTypedText] = useState('');
-  const [isTyping, setIsTyping] = useState(false);
-  const [isSpeaking, setIsSpeaking] = useState(false);
-
-  const isEn = signSystem === 'isl';
+  const copy = getUiCopy(uiLanguage);
+  const { system, signId, speed, source, returnTarget } = practiceContext;
 
   const signMap = useMemo(() => {
     const m = new Map<string, SignEntry>();
@@ -68,505 +76,630 @@ export const DuoCameraView: React.FC<DuoCameraViewProps> = ({
     return m;
   }, []);
 
-  const sentence = useMemo(() => {
-    if (tokens.length === 0) return '';
-    return tokens
-      .map((t) =>
-        signSystem === 'thsl'
-          ? signMap.get(t.signId)?.wordTh.split(' / ')[0] ?? t.signId
-          : signMap.get(t.signId)?.wordEn.split(' / ')[0] ?? t.signId
-      )
-      .join(' ');
-  }, [tokens, signMap, signSystem]);
+  const currentSign = useMemo(
+    () => signMap.get(signId) ?? SIGN_ENTRIES[0],
+    [signMap, signId]
+  );
 
-  // Smooth typewriter effect whenever translated text grows
-  useEffect(() => {
-    if (!sentence) {
-      setTypedText('');
-      setIsTyping(false);
-      return;
-    }
+  const {
+    videoRef,
+    status: cameraStatus,
+    mirrorPreview,
+    supportedZoomPresets,
+    activeZoom,
+    startCamera,
+    cancelCameraRequest,
+    stopCamera,
+    flipCamera,
+    toggleMirror,
+    setCameraZoom,
+  } = useCameraStream(isActiveTab);
 
-    if (!sentence.startsWith(typedText)) {
-      if (sentence.length < typedText.length) {
-        setTypedText(sentence);
-        setIsTyping(false);
-        return;
-      }
-      setTypedText('');
-    }
-
-    if (typedText === sentence) {
-      setIsTyping(false);
-      return;
-    }
-
-    setIsTyping(true);
-    const timer = window.setTimeout(() => {
-      setTypedText(sentence.slice(0, typedText.length + 1));
-    }, 36);
-
-    return () => window.clearTimeout(timer);
-  }, [sentence, typedText]);
-
-  const applyTrackZoom = async (
-    stream: MediaStream,
-    targetZoom: ZoomPreset
-  ): Promise<{ appliedZoom: number | null; supportsWide: boolean }> => {
-    const track = stream.getVideoTracks()[0];
-    if (!track || typeof track.getCapabilities !== 'function') {
-      return { appliedZoom: null, supportsWide: false };
-    }
-    try {
-      const caps = track.getCapabilities() as ExtendedMediaTrackCapabilities;
-      if (!caps.zoom) {
-        return { appliedZoom: null, supportsWide: false };
-      }
-      const clamped = Math.min(caps.zoom.max, Math.max(caps.zoom.min, targetZoom));
-      await track.applyConstraints({
-        advanced: [{ zoom: clamped } as ExtendedMediaTrackConstraintSet],
-      });
-      return {
-        appliedZoom: clamped,
-        supportsWide: targetZoom === 0.5 && clamped <= 0.75,
-      };
-    } catch {
-      return { appliedZoom: null, supportsWide: false };
-    }
-  };
-
-  const findUltraWideDeviceId = async (
-    mode: 'user' | 'environment'
-  ): Promise<string | null> => {
-    if (!navigator.mediaDevices?.enumerateDevices) return null;
-    try {
-      const devices = await navigator.mediaDevices.enumerateDevices();
-      const videoInputs = devices.filter((d) => d.kind === 'videoinput');
-      const sideKeywords =
-        mode === 'environment' ? /back|rear|environment/i : /front|user|face/i;
-      const ultraWideKeywords = /ultra\s*-?\s*wide|0\.5|wide\s*angle/i;
-
-      const exact = videoInputs.find(
-        (d) => ultraWideKeywords.test(d.label) && sideKeywords.test(d.label)
-      );
-      if (exact) return exact.deviceId;
-
-      if (mode === 'environment') {
-        const rearUltra = videoInputs.find((d) =>
-          /ultra\s*-?\s*wide|0\.5/i.test(d.label)
-        );
-        if (rearUltra) return rearUltra.deviceId;
-      }
-      return null;
-    } catch {
-      return null;
-    }
-  };
-
-  const startStream = async (
-    mode: 'user' | 'environment',
-    targetZoom: ZoomPreset = zoomLevel
-  ) => {
-    setCameraError(null);
-    setHwWideActive(false);
-    setHwZoomApplied(null);
-
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((t) => t.stop());
-      streamRef.current = null;
-    }
-
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      setCameraError(isEn ? 'Camera not supported' : 'อุปกรณ์ไม่รองรับกล้อง');
-      setCameraOn(false);
-      return;
-    }
-
-    try {
-      let ultraWideId: string | null = null;
-      if (targetZoom === 0.5) {
-        ultraWideId = await findUltraWideDeviceId(mode);
-      }
-
-      const baseVideoConstraints: MediaTrackConstraints = ultraWideId
-        ? {
-            deviceId: { exact: ultraWideId },
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
-          }
-        : {
-            facingMode: mode,
-            width: { ideal: targetZoom === 0.5 ? 1280 : 720 },
-            height: { ideal: targetZoom === 0.5 ? 720 : 1280 },
-          };
-
-      let stream = await navigator.mediaDevices.getUserMedia({
-        video: baseVideoConstraints,
-        audio: false,
-      });
-
-      let usedUltraWideLens = Boolean(ultraWideId);
-
-      if (targetZoom === 0.5 && !usedUltraWideLens) {
-        const discoveredUltraWide = await findUltraWideDeviceId(mode);
-        const currentDeviceId = stream.getVideoTracks()[0]?.getSettings?.().deviceId;
-        if (discoveredUltraWide && discoveredUltraWide !== currentDeviceId) {
-          try {
-            stream.getTracks().forEach((t) => t.stop());
-            stream = await navigator.mediaDevices.getUserMedia({
-              video: {
-                deviceId: { exact: discoveredUltraWide },
-                width: { ideal: 1280 },
-                height: { ideal: 720 },
-              },
-              audio: false,
-            });
-            usedUltraWideLens = true;
-          } catch {
-            stream = await navigator.mediaDevices.getUserMedia({
-              video: { facingMode: mode, width: { ideal: 1280 }, height: { ideal: 720 } },
-              audio: false,
-            });
-          }
-        }
-      }
-
-      if (!mountedRef.current) {
-        stream.getTracks().forEach((t) => t.stop());
-        return;
-      }
-
-      streamRef.current = stream;
-
-      const zoomResult = usedUltraWideLens
-        ? { appliedZoom: 0.5, supportsWide: true }
-        : await applyTrackZoom(stream, targetZoom);
-
-      setHwWideActive(usedUltraWideLens || zoomResult.supportsWide);
-      setHwZoomApplied(zoomResult.appliedZoom);
-
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play().catch(() => {});
-      }
-      setCameraOn(true);
-    } catch {
-      setCameraError(isEn ? 'Camera permission denied' : 'ไม่ได้เปิดสิทธิ์กล้อง');
-      setCameraOn(false);
-    }
-  };
-
-  const toggleCamera = () => {
-    if (cameraOn) {
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach((t) => t.stop());
-        streamRef.current = null;
-      }
-      if (videoRef.current) videoRef.current.srcObject = null;
-      setCameraOn(false);
-      return;
-    }
-    startStream(facingMode, zoomLevel);
-  };
-
-  const flipCamera = () => {
-    const next = facingMode === 'user' ? 'environment' : 'user';
-    setFacingMode(next);
-    if (cameraOn) {
-      startStream(next, zoomLevel);
-    }
-  };
-
-  const handleSelectZoom = async (nextZoom: ZoomPreset) => {
-    if (nextZoom === zoomLevel) return;
-    setZoomLevel(nextZoom);
-
-    if (!cameraOn || !streamRef.current) return;
-
-    if (nextZoom === 0.5 || zoomLevel === 0.5) {
-      await startStream(facingMode, nextZoom);
-      return;
-    }
-
-    const res = await applyTrackZoom(streamRef.current, nextZoom);
-    setHwWideActive(res.supportsWide);
-    setHwZoomApplied(res.appliedZoom);
-  };
+  const [narrowPane, setNarrowPane] = useState<'model' | 'mirror'>('model');
+  const [watchOnlyMode, setWatchOnlyMode] = useState(false);
+  const [replayToken, setReplayToken] = useState(0);
+  const [showDetails, setShowDetails] = useState(false);
+  const [practicedBanner, setPracticedBanner] = useState(false);
+  const [manualInput, setManualInput] = useState('');
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [speechNotice, setSpeechNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    mountedRef.current = true;
+    setPracticedBanner(false);
+  }, [signId, system]);
+
+  // Cancel any active speech synthesis when leaving Practice tab or unmounting
+  useEffect(() => {
+    if (!isActiveTab && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+      setIsSpeaking(false);
+    }
     return () => {
-      mountedRef.current = false;
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach((t) => t.stop());
-      }
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         window.speechSynthesis.cancel();
       }
     };
-  }, []);
+  }, [isActiveTab]);
 
-  const speakSentence = () => {
-    if (
-      typeof window === 'undefined' ||
-      !('speechSynthesis' in window) ||
-      !sentence
-    ) {
+  const combinedPhrase = useMemo(() => {
+    const tokenWords = tokens.map((t) => {
+      const entry = signMap.get(t.signId);
+      return entry ? getSignPrimaryLabel(entry, system) : t.signId;
+    });
+    return [...tokenWords, ...customWords].join(' ').trim();
+  }, [tokens, customWords, signMap, system]);
+
+  const handleOpenMirror = () => {
+    playTap();
+    setWatchOnlyMode(false);
+    setNarrowPane('mirror');
+    void startCamera();
+  };
+
+  const handleWatchOnly = () => {
+    playTap();
+    setWatchOnlyMode(true);
+    stopCamera();
+    setNarrowPane('model');
+  };
+
+  const handleSpeak = () => {
+    if (!combinedPhrase) return;
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      setSpeechNotice(copy.common.speechUnavailable);
       return;
     }
-
+    setSpeechNotice(null);
     if (isSpeaking) {
       window.speechSynthesis.cancel();
       setIsSpeaking(false);
       return;
     }
-
     window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(sentence);
-    u.lang = signSystem === 'thsl' ? 'th-TH' : 'en-US';
+    const u = new SpeechSynthesisUtterance(combinedPhrase);
+    u.lang = system === 'thsl' ? 'th-TH' : 'en-US';
     u.rate = 0.95;
     u.onstart = () => setIsSpeaking(true);
     u.onend = () => setIsSpeaking(false);
-    u.onerror = () => setIsSpeaking(false);
+    u.onerror = () => {
+      setIsSpeaking(false);
+      setSpeechNotice(copy.common.speechUnavailable);
+    };
     setIsSpeaking(true);
     window.speechSynthesis.speak(u);
   };
 
-  const useWideContainFallback = zoomLevel === 0.5 && !hwWideActive;
-  const digitalScale =
-    zoomLevel === 2 && (hwZoomApplied === null || hwZoomApplied < 1.6) ? 1.8 : 1;
-  const videoTransform = `${facingMode === 'user' ? 'scaleX(-1) ' : ''}scale(${digitalScale})`;
+  const params = resolveSignMedia(currentSign, system).params;
 
-  return (
-    <div className="relative flex h-full w-full flex-col overflow-hidden bg-[#121611] text-white">
-      {/* FULL-SCREEN CAMERA FEED */}
-      <video
-        ref={videoRef}
-        autoPlay
-        playsInline
-        muted
-        style={{ transform: videoTransform }}
-        className={`absolute inset-0 h-full w-full transition-transform duration-300 ease-out ${
-          useWideContainFallback ? 'bg-black object-contain' : 'object-cover'
-        } ${cameraOn ? 'block' : 'hidden'}`}
-      />
-
-      {/* Standby Screen when Camera is Off */}
-      {!cameraOn && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-b from-[#1e2a1b] via-[#172016] to-[#0f140e] px-6 pb-48">
-          <FrogSticker name="mirror" size={110} className="animate-frog-bounce" />
-          <button
-            type="button"
-            onClick={toggleCamera}
-            className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#95C459] px-5 py-2.5 text-sm font-black text-white shadow-lg shadow-[#95C459]/30 transition active:scale-95"
-          >
-            <Camera className="h-4 w-4" />
-            <span>{isEn ? 'Open Sign Camera' : 'เปิดกล้องแปลภาษามือ'}</span>
-          </button>
-          {cameraError && (
-            <span className="mt-3 rounded-full bg-[#F5A7AC]/25 px-3.5 py-1 text-xs font-black text-[#FCE8E7] backdrop-blur-md">
-              ⚠️ {cameraError}
-            </span>
-          )}
-        </div>
-      )}
-
-      {/* Hand-Sign Framing Guide when Camera is Live */}
-      {cameraOn && (
-        <div className="pointer-events-none absolute inset-x-7 top-16 bottom-[205px] z-10 flex items-center justify-center">
-          <div className="relative h-full w-full rounded-3xl border-2 border-dashed border-white/25" />
-        </div>
-      )}
-
-      {/* Top & Bottom Scrims */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-20 bg-gradient-to-b from-black/70 to-transparent" />
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-52 bg-gradient-to-t from-black/80 via-black/45 to-transparent" />
-
-      {/* TOP BAR: Sleek Frosted Language Pill + Flip/Dictionary */}
-      <div className="relative z-20 flex items-center justify-between gap-2 px-4 pt-3.5">
-        <button
-          type="button"
-          onClick={() => onToggleSignSystem?.()}
-          aria-label="สลับภาษาไทย/สากล"
-          className="inline-flex items-center gap-1 rounded-full bg-black/45 p-1 text-[11px] font-black ring-1 ring-white/15 backdrop-blur-md transition active:scale-95"
-        >
-          <span
-            className={`rounded-full px-2.5 py-1 transition-all ${
-              !isEn
-                ? 'bg-[#95C459] text-white shadow-sm'
-                : 'text-white/65'
-            }`}
-          >
-            ไทย
+  const mirrorPanel = (
+    <div className="flex flex-col gap-3 rounded-panel border-2 border-ks-border bg-ks-surface p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-sm font-bold text-ks-ink">
+          {copy.practice.mirrorTab}
+        </span>
+        {cameraStatus === 'live' && (
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-ks-primary-depth bg-ks-primary-soft px-2.5 py-0.5 text-xs font-bold text-ks-ink">
+            <span className="h-2 w-2 rounded-full bg-ks-primary-depth" aria-hidden="true" />
+            <span>{copy.practice.liveStatus}</span>
           </span>
-          <span
-            className={`rounded-full px-2.5 py-1 transition-all ${
-              isEn
-                ? 'bg-[#95C459] text-white shadow-sm'
-                : 'text-white/65'
-            }`}
-          >
-            🌐 สากล
-          </span>
-        </button>
-
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={flipCamera}
-            aria-label="สลับกล้องหน้า/หลัง"
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-md transition active:scale-90"
-          >
-            <RefreshCw className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => onOpenInDictionary(focusedSignId)}
-            aria-label="พจนานุกรม"
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-black/50 text-[#FDE8A6] backdrop-blur-md transition active:scale-90"
-          >
-            <BookOpen className="h-4 w-4" />
-          </button>
-        </div>
+        )}
       </div>
 
-      {/* BOTTOM TRANSLATOR PANEL: Compact Zoom Pill + Slim Live Typing Card + Frog Gesture Strip */}
-      <div className="relative z-20 mt-auto flex flex-col gap-2 px-3.5 pb-[88px]">
-        {/* Floating Zoom Selector (0.5x | 1x | 2x) */}
-        <div className="flex justify-center">
-          <div
-            role="group"
-            aria-label="ซูมกล้อง"
-            className="inline-flex items-center gap-0.5 rounded-full bg-black/55 p-0.5 backdrop-blur-md"
-          >
-            {([0.5, 1, 2] as ZoomPreset[]).map((z) => {
-              const active = zoomLevel === z;
-              return (
-                <button
-                  key={z}
-                  type="button"
-                  onClick={() => handleSelectZoom(z)}
-                  className={`flex h-6 min-w-[32px] items-center justify-center rounded-full px-2 text-[10px] font-black transition-all active:scale-90 ${
-                    active
-                      ? 'bg-[#FDE8A6] text-[#1a2216] shadow'
-                      : 'text-white/85 hover:bg-white/10'
-                  }`}
-                >
-                  {z === 0.5 ? '.5x' : `${z}x`}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+      {/* Reserved 4:3 Mirror Stage (never overlaps controls over moving hands) */}
+      <div className={`relative w-full overflow-hidden rounded-panel border-2 border-ks-border bg-[#1C2318] ${cameraStatus === 'live' ? 'aspect-[4/3]' : ''}`}>
+        <video
+          ref={videoRef}
+          autoPlay
+          playsInline
+          muted
+          style={{ transform: mirrorPreview ? 'scaleX(-1)' : 'none' }}
+          className={`h-full w-full object-contain ${
+            cameraStatus === 'live' ? 'block' : 'hidden'
+          }`}
+        />
 
-        {/* COMPACT LIVE TRANSLATED TEXT BAR */}
-        <div className="rounded-2xl border border-white/15 bg-[#141a13]/80 p-2.5 shadow-xl backdrop-blur-xl">
-          <div className="px-1.5 pb-2">
-            {typedText ? (
-              <p className="line-clamp-2 text-[15px] font-black leading-snug text-white">
-                {typedText}
-                <span
-                  className={`ml-0.5 inline-block h-4 w-0.5 align-middle bg-[#95C459] ${
-                    isTyping ? 'opacity-100' : 'animate-pulse'
-                  }`}
-                />
-              </p>
-            ) : (
-              <p className="truncate text-xs font-bold text-white/50">
-                {isEn
-                  ? 'Demo mode — tap a sign below to type & play voice...'
-                  : 'โหมดจำลอง — แตะคำด้านล่างเพื่อพิมพ์และกดเล่นเสียง...'}
-              </p>
+        {cameraStatus === 'live' && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-4 rounded-panel border-2 border-dashed border-white/35"
+          />
+        )}
+
+        {cameraStatus !== 'live' && (
+          <div className="flex w-full flex-col items-center justify-center gap-3 bg-ks-surface-subtle p-5 text-center text-ks-ink">
+            {cameraStatus === 'requesting' && (
+              <>
+                <p className="text-base font-bold">{copy.practice.cameraRequesting}</p>
+                <ActionButton variant="secondary" onClick={cancelCameraRequest}>
+                  {copy.common.cancel}
+                </ActionButton>
+              </>
+            )}
+
+            {cameraStatus === 'idle' && (
+              <>
+                <Camera className="h-10 w-10 text-ks-primary-depth" aria-hidden="true" />
+                <p className="max-w-xs text-sm font-semibold text-ks-ink-secondary">
+                  {watchOnlyMode
+                    ? uiLanguage === 'en'
+                      ? 'Practicing without camera — follow the model clip and tap Practiced when done.'
+                      : 'กำลังฝึกแบบไม่เปิดกล้อง — ดูท่าตัวอย่างแล้วกด “ฝึกแล้ว” เมื่อฝึกเสร็จ'
+                    : copy.practice.mirrorSubtitle}
+                </p>
+                <div className="flex w-full max-w-xs flex-col gap-2">
+                  <ActionButton variant="primary" fullWidth onClick={handleOpenMirror}>
+                    <Camera className="h-4 w-4" aria-hidden="true" />
+                    <span>{copy.practice.openMirror}</span>
+                  </ActionButton>
+                  {!watchOnlyMode && (
+                    <ActionButton variant="secondary" fullWidth onClick={handleWatchOnly}>
+                      <span>{copy.practice.practiceWithoutCamera}</span>
+                    </ActionButton>
+                  )}
+                </div>
+              </>
+            )}
+
+            {(cameraStatus === 'denied' ||
+              cameraStatus === 'missing' ||
+              cameraStatus === 'busy' ||
+              cameraStatus === 'unsupported') && (
+              <>
+                <CameraOff className="h-9 w-9 text-ks-correction-ink" aria-hidden="true" />
+                <p className="text-base font-bold text-ks-correction-ink">
+                  {cameraStatus === 'denied'
+                    ? copy.practice.cameraDenied
+                    : cameraStatus === 'missing'
+                      ? copy.practice.cameraMissing
+                      : cameraStatus === 'busy'
+                        ? copy.practice.cameraBusy
+                        : copy.practice.cameraUnsupported}
+                </p>
+                <p className="max-w-xs text-sm text-ks-ink-secondary">
+                  {copy.practice.cameraDeniedHint}
+                </p>
+                <div className="flex flex-wrap justify-center gap-2">
+                  {cameraStatus !== 'unsupported' && (
+                    <ActionButton variant="secondary" onClick={handleOpenMirror}>
+                      <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                      <span>{copy.common.retry}</span>
+                    </ActionButton>
+                  )}
+                  <ActionButton variant="primary" onClick={handleWatchOnly}>
+                    {copy.practice.practiceWithoutCamera}
+                  </ActionButton>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Controls strictly BELOW live video */}
+      {cameraStatus === 'live' && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void flipCamera()}
+              className="ks-focus-ring inline-flex min-h-[44px] items-center gap-1.5 rounded-control border-2 border-ks-border bg-white px-3 py-1.5 text-sm font-bold text-ks-ink hover:bg-ks-surface-subtle"
+            >
+              <RefreshCw className="h-4 w-4" aria-hidden="true" />
+              <span>{copy.practice.flipCamera}</span>
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={mirrorPreview}
+              onClick={toggleMirror}
+              className={`ks-focus-ring inline-flex min-h-[44px] items-center gap-1.5 rounded-control border-2 px-3 py-1.5 text-sm font-bold ${
+                mirrorPreview
+                  ? 'border-ks-primary-depth bg-ks-primary-soft text-ks-ink'
+                  : 'border-ks-border bg-white text-ks-ink-secondary'
+              }`}
+            >
+              <FlipHorizontal2 className="h-4 w-4" aria-hidden="true" />
+              <span>
+                {mirrorPreview
+                  ? copy.practice.mirrorToggleOn
+                  : copy.practice.mirrorToggleOff}
+              </span>
+            </button>
+
+            {supportedZoomPresets.length > 0 && (
+              <div
+                role="group"
+                aria-label={uiLanguage === 'en' ? 'Camera zoom' : 'ซูมกล้องที่รองรับ'}
+                className="inline-flex rounded-control border-2 border-ks-border bg-ks-surface-subtle p-0.5"
+              >
+                {supportedZoomPresets.map((z) => (
+                  <button
+                    key={z}
+                    type="button"
+                    aria-pressed={activeZoom === z}
+                    onClick={() => void setCameraZoom(z)}
+                    className={`ks-focus-ring min-h-[40px] rounded-[8px] px-2.5 text-xs font-bold tabular-nums ${
+                      activeZoom === z
+                        ? 'bg-ks-reward text-ks-reward-ink'
+                        : 'text-ks-ink-secondary'
+                    }`}
+                  >
+                    {z}×
+                  </button>
+                ))}
+              </div>
             )}
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={toggleCamera}
-              aria-label={cameraOn ? 'ปิดกล้อง' : 'เปิดกล้อง'}
-              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition active:scale-90 ${
-                cameraOn
-                  ? 'bg-[#F5A7AC]/25 text-[#F5A7AC]'
-                  : 'bg-white/15 text-white'
-              }`}
-            >
-              {cameraOn ? (
-                <CameraOff className="h-4 w-4" />
-              ) : (
-                <Camera className="h-4 w-4" />
-              )}
-            </button>
+          <button
+            type="button"
+            onClick={stopCamera}
+            className="ks-focus-ring duo-btn-pink inline-flex min-h-[44px] items-center gap-1.5 rounded-control px-3 py-1.5 text-sm font-bold"
+          >
+            <CameraOff className="h-4 w-4" aria-hidden="true" />
+            <span>{copy.practice.stopCamera}</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
 
+  const modelPanel = (
+    <div className="flex flex-col gap-3 rounded-panel border-2 border-ks-border bg-ks-surface p-4">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm font-bold text-ks-ink">{copy.practice.modelTab}</span>
+        <span className="text-xs font-bold text-ks-ink-secondary">
+          {getSignSystemLabel(system, uiLanguage)}
+        </span>
+      </div>
+
+      <SignStage
+        sign={currentSign}
+        system={system}
+        uiLanguage={uiLanguage}
+        speed={speed}
+        onSpeedChange={onSpeedChange}
+        reducedMotion={reducedMotion}
+        autoPlay={!reducedMotion}
+        replayToken={replayToken}
+      />
+    </div>
+  );
+
+  return (
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 pt-4 pb-8 md600:px-6 wide840:px-8">
+      {/* Header bar */}
+      <header className="flex flex-wrap items-center justify-between gap-3 rounded-panel border-2 border-ks-border bg-ks-surface px-4 py-3">
+        <div className="flex min-w-0 items-center gap-3">
+          {source !== 'tab' && onReturnBack && (
             <button
               type="button"
-              onClick={speakSentence}
-              disabled={!sentence}
-              className={`flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl text-xs font-black shadow-sm transition active:scale-95 disabled:opacity-40 ${
-                isSpeaking
-                  ? 'bg-[#F5A7AC] text-[#4a161b]'
-                  : 'bg-[#95C459] text-white'
-              }`}
+              onClick={() => {
+                playTap();
+                stopCamera();
+                onReturnBack();
+              }}
+              className="ks-focus-ring inline-flex min-h-[44px] items-center gap-1.5 rounded-control border-2 border-ks-border bg-ks-surface-subtle px-3 py-1.5 text-sm font-bold text-ks-ink"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              <span>
+                {returnTarget === 'dictionary'
+                  ? copy.nav.dictionary
+                  : returnTarget === 'profile'
+                    ? copy.nav.profile
+                    : copy.nav.learn}
+              </span>
+            </button>
+          )}
+          <div className="min-w-0">
+            <h1 className="truncate text-xl font-bold text-ks-ink">
+              {getSignPrimaryLabel(currentSign, system)}
+            </h1>
+            <p className="truncate text-xs font-semibold text-ks-ink-secondary">
+              {getSignSystemLabel(system, uiLanguage)}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              playTap();
+              onToggleSignSystem();
+            }}
+            className="ks-focus-ring min-h-[44px] rounded-control border-2 border-ks-border bg-ks-surface-subtle px-3 py-1.5 text-sm font-bold text-ks-ink"
+          >
+            {system === 'thsl' ? copy.systems.thslShort : copy.systems.islShort} ⇄
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenInDictionary(currentSign.id)}
+            className="ks-focus-ring inline-flex min-h-[44px] items-center gap-1.5 rounded-control border-2 border-ks-border bg-white px-3 py-1.5 text-sm font-bold text-ks-ink hover:bg-ks-surface-subtle"
+          >
+            <BookOpen className="h-4 w-4" aria-hidden="true" />
+            <span>{copy.practice.openDictionary}</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Honest local-mirror notice & quick watch-only switch */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-panel border border-ks-border bg-ks-primary-soft px-4 py-2.5 text-sm font-medium text-ks-ink">
+        <span>{copy.practice.mirrorSubtitle}</span>
+        {cameraStatus === 'live' && (
+          <button
+            type="button"
+            onClick={stopCamera}
+            className="ks-focus-ring rounded-control border border-ks-correction-depth bg-ks-correction-soft px-3 py-1 text-xs font-bold text-ks-correction-ink"
+          >
+            {copy.practice.stopCamera}
+          </button>
+        )}
+      </div>
+
+      {/* Narrow Phone/Portrait Switcher (<840px) */}
+      <div
+        role="tablist"
+        aria-label={uiLanguage === 'en' ? 'Practice view mode' : 'สลับมุมมองฝึกท่า'}
+        className="grid grid-cols-2 gap-2 rounded-panel border-2 border-ks-border bg-ks-surface p-1.5 wide840:hidden"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={narrowPane === 'model'}
+          onClick={() => {
+            playTap();
+            setNarrowPane('model');
+          }}
+          className={`ks-focus-ring min-h-[48px] rounded-control text-sm font-bold ${
+            narrowPane === 'model'
+              ? 'bg-ks-primary text-ks-primary-ink'
+              : 'text-ks-ink-secondary hover:bg-ks-surface-subtle'
+          }`}
+        >
+          {copy.practice.modelTab}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={narrowPane === 'mirror'}
+          onClick={() => {
+            playTap();
+            setNarrowPane('mirror');
+          }}
+          className={`ks-focus-ring min-h-[48px] rounded-control text-sm font-bold ${
+            narrowPane === 'mirror'
+              ? 'bg-ks-primary text-ks-primary-ink'
+              : 'text-ks-ink-secondary hover:bg-ks-surface-subtle'
+          }`}
+        >
+          {copy.practice.mirrorTab}
+          {cameraStatus === 'live' ? ' ●' : ''}
+        </button>
+      </div>
+
+      {/* Stage Grid: paired side-by-side on wide840, single reserved stage on narrow */}
+      <div className="grid grid-cols-1 gap-4 wide840:grid-cols-2">
+        <div className={narrowPane === 'model' ? 'block' : 'hidden wide840:block'}>
+          {modelPanel}
+        </div>
+        <div className={narrowPane === 'mirror' ? 'block' : 'hidden wide840:block'}>
+          {mirrorPanel}
+        </div>
+      </div>
+
+      {/* Practice Action Bar */}
+      <div className="space-y-3 rounded-panel border-2 border-ks-border bg-ks-surface p-4">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+          <button
+            type="button"
+            aria-expanded={showDetails}
+            onClick={() => setShowDetails((v) => !v)}
+            className="ks-focus-ring inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-control border-2 border-ks-border bg-ks-surface-subtle px-4 py-2 text-sm font-bold text-ks-ink"
+          >
+            <span>{showDetails ? copy.practice.hideDetails : copy.practice.showDetails}</span>
+            {showDetails ? (
+              <ChevronUp className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
+
+          <div className="flex flex-1 flex-col gap-2 sm:flex-row sm:justify-end">
+            <ActionButton
+              variant="secondary"
+              onClick={() => {
+                playTap();
+                setReplayToken((n) => n + 1);
+                setPracticedBanner(false);
+              }}
+            >
+              <RotateCcw className="h-4 w-4" aria-hidden="true" />
+              <span>{copy.practice.practiceAgain}</span>
+            </ActionButton>
+
+            <ActionButton
+              variant="primary"
+              onClick={() => {
+                playTap();
+                onLogSelfPractice(system, currentSign.id);
+                setPracticedBanner(true);
+              }}
+            >
+              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+              <span>{copy.practice.selfPracticed}</span>
+            </ActionButton>
+          </div>
+        </div>
+
+        <div aria-live="polite">
+          {practicedBanner && (
+            <div className="rounded-control border border-ks-primary-depth bg-ks-primary-soft px-3.5 py-2 text-sm font-bold text-ks-ink">
+              {copy.practice.selfPracticedLogged}
+            </div>
+          )}
+        </div>
+
+        {showDetails && (
+          <dl className="space-y-1.5 rounded-control border border-ks-border bg-ks-canvas p-3.5 text-sm text-ks-ink">
+            <div>
+              <dt className="inline font-bold">{copy.common.handshape}: </dt>
+              <dd className="inline">{params.handshape}</dd>
+            </div>
+            <div>
+              <dt className="inline font-bold">{copy.common.location}: </dt>
+              <dd className="inline">{params.location}</dd>
+            </div>
+            <div>
+              <dt className="inline font-bold">{copy.common.movement}: </dt>
+              <dd className="inline">{params.movement}</dd>
+            </div>
+            <div>
+              <dt className="inline font-bold">{copy.common.orientation}: </dt>
+              <dd className="inline">{params.orientation}</dd>
+            </div>
+            <div>
+              <dt className="inline font-bold">{copy.common.expression}: </dt>
+              <dd className="inline">{params.expression}</dd>
+            </div>
+          </dl>
+        )}
+      </div>
+
+      {/* Separate Manual Word Selection & Typed Speech Section */}
+      <section
+        aria-label={copy.practice.manualTitle}
+        className="space-y-4 rounded-panel border-2 border-ks-border bg-ks-surface p-4"
+      >
+        <div>
+          <h2 className="text-lg font-bold text-ks-ink">{copy.practice.manualTitle}</h2>
+          <p className="text-sm text-ks-ink-secondary">{copy.practice.manualHint}</p>
+        </div>
+
+        {/* Sign chips to switch sign and optionally append word */}
+        <div className="flex flex-wrap gap-2">
+          {SIGN_ENTRIES.slice(0, 12).map((s) => {
+            const active = s.id === currentSign.id;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  playTap();
+                  onSelectSign(s.id);
+                  onAddToken(s.id);
+                }}
+                className={`ks-focus-ring min-h-[44px] rounded-control border-2 px-3 py-1.5 text-sm font-bold transition-colors ${
+                  active
+                    ? 'border-ks-primary-depth bg-ks-primary-soft text-ks-ink'
+                    : 'border-ks-border bg-white text-ks-ink-secondary hover:bg-ks-surface-subtle'
+                }`}
+              >
+                {getSignPrimaryLabel(s, system)}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Manual free-text phrase entry */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const trimmed = manualInput.trim();
+            if (!trimmed) return;
+            playTap();
+            onAddCustomPhrase(trimmed);
+            setManualInput('');
+          }}
+          className="flex flex-col gap-2 sm:flex-row"
+        >
+          <label htmlFor="ks-manual-phrase" className="sr-only">
+            {copy.practice.manualPlaceholder}
+          </label>
+          <input
+            id="ks-manual-phrase"
+            type="text"
+            value={manualInput}
+            onChange={(e) => setManualInput(e.target.value)}
+            placeholder={copy.practice.manualPlaceholder}
+            className="ks-focus-ring min-h-[48px] flex-1 rounded-control border-2 border-ks-border bg-white px-3.5 py-2 text-base font-medium text-ks-ink"
+          />
+          <ActionButton type="submit" variant="secondary" disabled={!manualInput.trim()}>
+            {copy.practice.addWord}
+          </ActionButton>
+        </form>
+
+        {/* Written output + speech controls */}
+        <div className="space-y-3 rounded-control border border-ks-border bg-ks-canvas p-3.5">
+          <div className="min-h-[2.25rem] text-base font-bold text-ks-ink break-words">
+            {combinedPhrase || (
+              <span className="font-medium text-ks-ink-muted">
+                {uiLanguage === 'en'
+                  ? 'Select words or type text above to compose a message…'
+                  : 'แตะคำหรือพิมพ์ข้อความด้านบนเพื่อแสดงผลและอ่านออกเสียง…'}
+              </span>
+            )}
+          </div>
+
+          {speechNotice && (
+            <div className="rounded-control border border-ks-border bg-ks-reward-soft px-3 py-2 text-xs font-bold text-ks-reward-ink">
+              {speechNotice}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2">
+            <ActionButton
+              variant={isSpeaking ? 'correction' : 'primary'}
+              disabled={!combinedPhrase}
+              onClick={handleSpeak}
+              className="flex-1 sm:flex-none"
             >
               {isSpeaking ? (
                 <>
-                  <Square className="h-3.5 w-3.5 fill-current" />
-                  <span>{isEn ? 'Stop' : 'หยุดเสียง'}</span>
+                  <Square className="h-4 w-4 fill-current" aria-hidden="true" />
+                  <span>{copy.common.stopSpeak}</span>
                 </>
               ) : (
                 <>
-                  <Volume2 className="h-4 w-4" />
-                  <span>{isEn ? 'Play Voice' : 'เล่นเสียง'}</span>
+                  <Volume2 className="h-4 w-4" aria-hidden="true" />
+                  <span>{copy.practice.playVoice}</span>
                 </>
               )}
-            </button>
+            </ActionButton>
 
-            <button
-              type="button"
-              onClick={onUndo}
-              disabled={tokens.length === 0}
-              aria-label="ลบคำล่าสุด"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/12 text-white transition active:scale-90 disabled:opacity-35"
+            <ActionButton
+              variant="secondary"
+              disabled={tokens.length === 0 && customWords.length === 0}
+              onClick={() => {
+                playTap();
+                onUndoPhrase();
+              }}
+              aria-label={copy.practice.undo}
             >
-              <RotateCcw className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
+              <RotateCcw className="h-4 w-4" aria-hidden="true" />
+              <span>{copy.practice.undo}</span>
+            </ActionButton>
+
+            <ActionButton
+              variant="secondary"
+              disabled={tokens.length === 0 && customWords.length === 0}
               onClick={() => {
                 if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
                   window.speechSynthesis.cancel();
                 }
                 setIsSpeaking(false);
-                onClear();
+                onClearPhrase();
               }}
-              disabled={tokens.length === 0}
-              aria-label="ล้างข้อความ"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/12 text-[#F5A7AC] transition active:scale-90 disabled:opacity-35"
+              aria-label={copy.practice.clear}
             >
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+              <span>{copy.practice.clear}</span>
+            </ActionButton>
           </div>
         </div>
-
-        {/* Slim Quick-Gesture Demo Strip with Frog Stickers */}
-        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
-          {SIGN_ENTRIES.slice(0, 10).map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => onSimulateDetect(s.id)}
-              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/15 bg-black/50 py-0.5 pr-2 pl-1 text-[10px] font-black text-white backdrop-blur-md transition active:scale-90"
-            >
-              <FrogSticker name={s.sticker} size={18} alt={s.wordTh} />
-              <span>
-                {signSystem === 'thsl'
-                  ? s.wordTh.split(' / ')[0]
-                  : s.wordEn.split(' / ')[0]}
-              </span>
-            </button>
-          ))}
-        </div>
-      </div>
+      </section>
     </div>
   );
 };

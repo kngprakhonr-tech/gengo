@@ -1,36 +1,79 @@
-import React, { useState } from 'react';
-import { Lock, Mail, User, X } from 'lucide-react';
-import { loginOrRegister, UserProfile } from '../services/api';
+import React, { useRef, useState } from 'react';
+import { Lock, Mail, User } from 'lucide-react';
+import {
+  isBackendAuthConfigured,
+  loginOrRegister,
+  saveLocalProfile,
+  UserProfile,
+} from '../services/api';
+import { UiLanguage } from '../types/sign';
 import { playTap, playWin } from '../utils/soundFx';
-import { FrogSticker } from './FrogSticker';
+import { ActionButton } from './ActionButton';
+import { BottomSheet } from './BottomSheet';
+import { FrogSticker, FrogStickerName } from './FrogSticker';
 
 interface DuoAuthModalProps {
-  isSimulator?: boolean;
+  open: boolean;
+  uiLanguage: UiLanguage;
+  currentUser: UserProfile;
+  reducedMotion: boolean;
   onClose: () => void;
   onSuccess: (user: UserProfile) => void;
 }
 
 export const DuoAuthModal: React.FC<DuoAuthModalProps> = ({
-  isSimulator = false,
+  open,
+  uiLanguage,
+  currentUser,
+  reducedMotion,
   onClose,
   onSuccess,
 }) => {
+  const isEn = uiLanguage === 'en';
+  const authConfigured = isBackendAuthConfigured();
+
   const [mode, setMode] = useState<'login' | 'register'>('login');
-  const [name, setName] = useState('');
+  const [name, setName] = useState(currentUser.name);
+  const [avatar, setAvatar] = useState<FrogStickerName>(currentUser.avatar);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const nameRef = useRef<HTMLInputElement | null>(null);
+  const emailRef = useRef<HTMLInputElement | null>(null);
+  const passwordRef = useRef<HTMLInputElement | null>(null);
+
+  const handleLocalSave = (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!email.trim() || !password.trim()) {
-      setError('กรุณากรอกอีเมลและรหัสผ่าน');
+    if (!name.trim()) {
+      setError(isEn ? 'Please enter a display name.' : 'กรุณากรอกชื่อเล่นก่อนบันทึก');
+      nameRef.current?.focus();
       return;
     }
+    const res = saveLocalProfile({ name: name.trim(), avatar, existing: currentUser });
+    playWin();
+    onSuccess(res.user);
+    onClose();
+  };
+
+  const handleSubmitAuth = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
     if (mode === 'register' && !name.trim()) {
-      setError('กรุณากรอกชื่อเล่นของคุณ');
+      setError(isEn ? 'Please enter a nickname.' : 'กรุณากรอกชื่อเล่นของคุณ');
+      nameRef.current?.focus();
+      return;
+    }
+    if (!email.trim()) {
+      setError(isEn ? 'Please enter your email.' : 'กรุณากรอกอีเมล');
+      emailRef.current?.focus();
+      return;
+    }
+    if (!password.trim()) {
+      setError(isEn ? 'Please enter your password.' : 'กรุณากรอกรหัสผ่าน');
+      passwordRef.current?.focus();
       return;
     }
 
@@ -41,141 +84,231 @@ export const DuoAuthModal: React.FC<DuoAuthModalProps> = ({
       onSuccess(user);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'เกิดข้อผิดพลาด ลองใหม่อีกครั้ง');
+      setError(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? 'Sign-in failed. Please try again.'
+            : 'เข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่'
+      );
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div
-      className={`${
-        isSimulator ? 'absolute' : 'fixed'
-      } inset-0 z-50 flex items-end justify-center bg-black/45 sm:items-center sm:p-4`}
-      onClick={onClose}
+    <BottomSheet
+      open={open}
+      onClose={onClose}
+      title={
+        authConfigured
+          ? mode === 'login'
+            ? isEn
+              ? 'Sign in to KeroSign'
+              : 'เข้าสู่ระบบ KeroSign'
+            : isEn
+              ? 'Create account'
+              : 'สมัครสมาชิก KeroSign'
+          : isEn
+            ? 'Local device profile'
+            : 'โปรไฟล์บนเครื่องนี้'
+      }
+      closeLabel={isEn ? 'Close' : 'ปิด'}
+      maxWidthClass="md600:max-w-md"
     >
-      <div
-        className={`flex w-full flex-col overflow-hidden rounded-t-[32px] bg-[#FFFDF8] shadow-2xl ${
-          isSimulator ? 'max-h-[90%]' : 'max-h-[90dvh] max-w-md sm:rounded-[32px]'
-        }`}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 pt-4 pb-2">
-          <div className="flex rounded-2xl bg-[#EFF5E6] p-1 text-xs font-black">
+      {!authConfigured ? (
+        <form onSubmit={handleLocalSave} className="space-y-4">
+          <div className="flex items-center gap-3 rounded-panel border border-ks-border bg-ks-primary-soft p-3.5">
+            <FrogSticker
+              name={avatar}
+              size={52}
+              reducedMotion={reducedMotion}
+              decorative
+            />
+            <p className="text-xs font-semibold text-ks-ink">
+              {isEn
+                ? 'Cloud sync is not configured in this build. Your progress and nickname are saved locally on this browser without email or password.'
+                : 'เวอร์ชันนี้ยังไม่ได้เชื่อมต่อระบบบัญชีออนไลน์ ข้อมูลการเรียนและชื่อของคุณจะถูกบันทึกไว้บนเบราว์เซอร์นี้โดยไม่ต้องใช้อีเมลหรือรหัสผ่าน'}
+            </p>
+          </div>
+
+          <div>
+            <label htmlFor="ks-local-nickname" className="mb-1 block text-sm font-bold text-ks-ink">
+              {isEn ? 'Nickname' : 'ชื่อเล่นของคุณ'}
+            </label>
+            <input
+              ref={nameRef}
+              id="ks-local-nickname"
+              type="text"
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (error) setError(null);
+              }}
+              placeholder={isEn ? 'e.g. Mint…' : 'เช่น มินท์ หรือ น้องกบ…'}
+              className="ks-focus-ring min-h-[48px] w-full rounded-control border-2 border-ks-border bg-white px-3.5 py-2 text-base font-medium text-ks-ink"
+            />
+          </div>
+
+          <div className="grid grid-cols-4 gap-2">
+            {(['peace', 'hero', 'ily', 'dj'] as FrogStickerName[]).map((av) => {
+              const active = avatar === av;
+              return (
+                <button
+                  key={av}
+                  type="button"
+                  aria-pressed={active}
+                  aria-label={av}
+                  onClick={() => {
+                    playTap();
+                    setAvatar(av);
+                  }}
+                  className={`ks-focus-ring flex h-14 items-center justify-center rounded-control border-2 ${
+                    active
+                      ? 'border-ks-primary-depth bg-ks-primary-soft'
+                      : 'border-ks-border bg-white'
+                  }`}
+                >
+                  <FrogSticker name={av} size={34} decorative />
+                </button>
+              );
+            })}
+          </div>
+
+          {error && (
+            <div
+              role="alert"
+              className="rounded-control border border-ks-correction-depth bg-ks-correction-soft px-3 py-2 text-sm font-bold text-ks-correction-ink"
+            >
+              {error}
+            </div>
+          )}
+
+          <div className="space-y-2 pt-1">
+            <ActionButton type="submit" variant="primary" fullWidth>
+              {isEn ? 'Save local profile' : 'บันทึกโปรไฟล์บนเครื่อง'}
+            </ActionButton>
+            <ActionButton variant="secondary" fullWidth onClick={onClose}>
+              {isEn ? 'Continue as guest' : 'ใช้งานแบบผู้เยี่ยมชมต่อ'}
+            </ActionButton>
+          </div>
+        </form>
+      ) : (
+        <form onSubmit={handleSubmitAuth} className="space-y-4">
+          <div role="tablist" className="grid grid-cols-2 gap-1.5 rounded-control border border-ks-border bg-ks-surface-subtle p-1">
             <button
               type="button"
+              role="tab"
+              aria-selected={mode === 'login'}
               onClick={() => {
                 playTap();
                 setMode('login');
                 setError(null);
               }}
-              className={`rounded-xl px-3.5 py-1.5 transition ${
-                mode === 'login' ? 'bg-[#95C459] text-white' : 'text-[#5A684C]'
+              className={`ks-focus-ring min-h-[40px] rounded-[8px] text-sm font-bold ${
+                mode === 'login' ? 'bg-ks-primary text-ks-primary-ink' : 'text-ks-ink-secondary'
               }`}
             >
-              เข้าสู่ระบบ
+              {isEn ? 'Sign in' : 'เข้าสู่ระบบ'}
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={mode === 'register'}
               onClick={() => {
                 playTap();
                 setMode('register');
                 setError(null);
               }}
-              className={`rounded-xl px-3.5 py-1.5 transition ${
-                mode === 'register' ? 'bg-[#95C459] text-white' : 'text-[#5A684C]'
+              className={`ks-focus-ring min-h-[40px] rounded-[8px] text-sm font-bold ${
+                mode === 'register' ? 'bg-ks-primary text-ks-primary-ink' : 'text-ks-ink-secondary'
               }`}
             >
-              สมัครสมาชิก
+              {isEn ? 'Register' : 'สมัครสมาชิก'}
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="ปิด"
-            className="flex h-9 w-9 items-center justify-center rounded-2xl bg-[#F2F6EC] text-[#5B674E]"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        {/* Body */}
-        <form onSubmit={handleSubmit} className="space-y-3.5 overflow-y-auto px-5 pt-2 pb-6">
-          <div className="flex flex-col items-center text-center">
-            <FrogSticker
-              name={mode === 'login' ? 'hero' : 'heart-beam'}
-              size={76}
-              className="animate-frog-bounce"
-            />
-            <h2 className="mt-2 text-lg font-black text-[#2C3424]">
-              {mode === 'login' ? 'ยินดีต้อนรับกลับ!' : 'สร้างบัญชี KeroSign'}
-            </h2>
-          </div>
-
           {mode === 'register' && (
-            <div className="relative">
-              <User className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#7B8B6C]" />
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="ชื่อเล่นของคุณ"
-                className="w-full rounded-2xl border-2 border-[#E2ECD5] bg-white py-3 pr-4 pl-10 text-sm font-bold text-[#2C3424] outline-none focus:border-[#95C459]"
-              />
+            <div>
+              <label htmlFor="ks-auth-name" className="mb-1 block text-sm font-bold text-ks-ink">
+                {isEn ? 'Nickname' : 'ชื่อเล่น'}
+              </label>
+              <div className="relative">
+                <User className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ks-ink-secondary" aria-hidden="true" />
+                <input
+                  ref={nameRef}
+                  id="ks-auth-name"
+                  type="text"
+                  autoComplete="nickname"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="ks-focus-ring min-h-[48px] w-full rounded-control border-2 border-ks-border bg-white py-2 pr-3 pl-10 text-base text-ks-ink"
+                />
+              </div>
             </div>
           )}
 
-          <div className="relative">
-            <Mail className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#7B8B6C]" />
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="อีเมล"
-              className="w-full rounded-2xl border-2 border-[#E2ECD5] bg-white py-3 pr-4 pl-10 text-sm font-bold text-[#2C3424] outline-none focus:border-[#95C459]"
-            />
+          <div>
+            <label htmlFor="ks-auth-email" className="mb-1 block text-sm font-bold text-ks-ink">
+              {isEn ? 'Email' : 'อีเมล'}
+            </label>
+            <div className="relative">
+              <Mail className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ks-ink-secondary" aria-hidden="true" />
+              <input
+                ref={emailRef}
+                id="ks-auth-email"
+                type="email"
+                autoComplete="email"
+                spellCheck={false}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="ks-focus-ring min-h-[48px] w-full rounded-control border-2 border-ks-border bg-white py-2 pr-3 pl-10 text-base text-ks-ink"
+              />
+            </div>
           </div>
 
-          <div className="relative">
-            <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#7B8B6C]" />
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="รหัสผ่าน"
-              className="w-full rounded-2xl border-2 border-[#E2ECD5] bg-white py-3 pr-4 pl-10 text-sm font-bold text-[#2C3424] outline-none focus:border-[#95C459]"
-            />
+          <div>
+            <label htmlFor="ks-auth-password" className="mb-1 block text-sm font-bold text-ks-ink">
+              {isEn ? 'Password' : 'รหัสผ่าน'}
+            </label>
+            <div className="relative">
+              <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-ks-ink-secondary" aria-hidden="true" />
+              <input
+                ref={passwordRef}
+                id="ks-auth-password"
+                type="password"
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="ks-focus-ring min-h-[48px] w-full rounded-control border-2 border-ks-border bg-white py-2 pr-3 pl-10 text-base text-ks-ink"
+              />
+            </div>
           </div>
 
           {error && (
-            <div className="rounded-2xl bg-[#FCE8E7] px-3.5 py-2 text-center text-xs font-black text-[#9E3B44]">
+            <div
+              role="alert"
+              className="rounded-control border border-ks-correction-depth bg-ks-correction-soft px-3 py-2 text-sm font-bold text-ks-correction-ink"
+            >
               {error}
             </div>
           )}
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="duo-btn-green w-full rounded-2xl py-3.5 text-sm font-black disabled:opacity-50"
-          >
-            {loading
-              ? 'กำลังดำเนินการ...'
-              : mode === 'login'
-                ? 'เข้าสู่ระบบ'
+          <ActionButton type="submit" variant="primary" fullWidth busy={loading}>
+            {mode === 'login'
+              ? isEn
+                ? 'Sign in'
+                : 'เข้าสู่ระบบ'
+              : isEn
+                ? 'Create account'
                 : 'สมัครสมาชิก'}
-          </button>
+          </ActionButton>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-full py-1.5 text-center text-xs font-extrabold text-[#7A886B] hover:text-[#4F5D42]"
-          >
-            ใช้งานแบบไม่ล็อกอินไปก่อน
-          </button>
+          <ActionButton variant="secondary" fullWidth onClick={onClose}>
+            {isEn ? 'Continue without signing in' : 'ใช้งานแบบไม่ล็อกอิน'}
+          </ActionButton>
         </form>
-      </div>
-    </div>
+      )}
+    </BottomSheet>
   );
 };

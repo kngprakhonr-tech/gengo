@@ -2,6 +2,22 @@ import { FrogStickerName } from '../components/FrogSticker';
 
 export type SignSystem = 'thsl' | 'isl';
 
+export type UiLanguage = 'th' | 'en';
+
+export type PlaybackSpeed = 0.5 | 1;
+
+export type PracticeSource = 'tab' | 'lesson' | 'dictionary' | 'profile';
+
+export type ReturnTarget = 'learn' | 'dictionary' | 'profile';
+
+export interface PracticeLaunchContext {
+  system: SignSystem;
+  signId: string;
+  source: PracticeSource;
+  speed: PlaybackSpeed;
+  returnTarget: ReturnTarget;
+}
+
 export type ScreenId =
   | 'home'
   | 'levels'

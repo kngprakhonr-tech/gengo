@@ -1,326 +1,421 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
+  Bookmark,
   Check,
   ChevronRight,
   Flame,
+  Flower2,
   Gem,
-  LogIn,
+  GraduationCap,
   Settings,
+  Sparkles,
   Trophy,
+  User as UserIcon,
   Zap,
 } from 'lucide-react';
-import { UserProfile } from '../services/api';
-import { SignSystem } from '../types/sign';
+import { isBackendAuthConfigured, UserProfile } from '../services/api';
+import { CompanionState, selectDueReviews } from '../state/companionStore';
+import { SIGN_ENTRIES } from '../data/signData';
+import { SignSystem, UiLanguage } from '../types/sign';
+import { computeVerifiedStreaks } from '../utils/calendar';
+import { getUiCopy } from '../utils/i18n';
 import { playTap } from '../utils/soundFx';
+import { ActionButton } from './ActionButton';
 import { TOTAL_LESSONS_COUNT } from './DuoLearnView';
-import { FrogSticker, FrogStickerName } from './FrogSticker';
+import { FrogSticker } from './FrogSticker';
+import { KeroPond } from './KeroPond';
 
 interface DuoProfileViewProps {
   user: UserProfile;
   signSystem: SignSystem;
+  uiLanguage: UiLanguage;
+  reducedMotion: boolean;
+  compactCompanion: boolean;
   xp: number;
   gems: number;
-  streak: number;
+  legacyStreak: number;
   completedLessons: string[];
   hasSwitchedSystem: boolean;
   claimedQuests: string[];
+  dailyGoalMinutes: 2 | 5 | 10;
+  todayStudySeconds: number;
+  companion: CompanionState;
   onClaimQuest: (questId: string, xpReward: number, gemReward: number) => void;
   onOpenAuth: () => void;
   onOpenSettings: () => void;
+  onOpenWardrobe: () => void;
+  onFeedKero: () => void;
+  onWaterPond: () => void;
+  onOpenSignInDictionary: (signId: string, system: SignSystem) => void;
+  onRemoveSavedSign: (system: SignSystem, signId: string) => void;
+  onJumpToSaved: () => void;
+  onJumpToReview: () => void;
+  onJumpToLessons: () => void;
 }
 
 export const DuoProfileView: React.FC<DuoProfileViewProps> = ({
   user,
   signSystem,
+  uiLanguage,
+  reducedMotion,
+  compactCompanion,
   xp,
   gems,
-  streak,
+  legacyStreak,
   completedLessons,
   hasSwitchedSystem,
   claimedQuests,
+  dailyGoalMinutes,
+  todayStudySeconds,
+  companion,
   onClaimQuest,
   onOpenAuth,
   onOpenSettings,
+  onOpenWardrobe,
+  onFeedKero,
+  onWaterPond,
+  onOpenSignInDictionary,
+  onRemoveSavedSign,
+  onJumpToSaved,
+  onJumpToReview,
+  onJumpToLessons,
 }) => {
-  const isEn = signSystem === 'isl';
+  const copy = getUiCopy(uiLanguage);
+  const authConfigured = isBackendAuthConfigured();
   const displayName =
-    isEn && user.name === 'น้องกบฝึกหัด' ? 'Frog Learner' : user.name;
-  const currentLevel = Math.min(6, Math.floor(completedLessons.length / 4) + 1);
+    uiLanguage === 'en' && user.name === 'น้องกบฝึกหัด' ? 'Frog Learner' : user.name;
 
-  const dailyCards: {
-    id: string;
-    sticker: FrogStickerName;
-    topLabel: string;
-    bottomLabel: string;
-    xpReward: number;
-    gemReward: number;
-    done: boolean;
-  }[] = [
+  const streaks = computeVerifiedStreaks(companion.observedStudyDays);
+  const bestStreak = Math.max(companion.bestVerifiedStreak, streaks.best);
+  const validIds = React.useMemo(() => new Set(SIGN_ENTRIES.map((s) => s.id)), []);
+  const dueCount = selectDueReviews(companion, signSystem, validIds).length;
+  const savedCount = companion.saved.length;
+
+  const doneMinutes = Math.floor(todayStudySeconds / 60);
+  const goalPct = Math.min(100, Math.round((todayStudySeconds / (dailyGoalMinutes * 60)) * 100));
+
+  // Existing one-time milestone IDs preserved for backward compatibility
+  const milestones = [
     {
       id: 'q-checkin',
-      sticker: 'hero',
-      topLabel: '+15💎',
-      bottomLabel: isEn ? 'Check-in' : 'เช็คอิน',
+      title: uiLanguage === 'en' ? 'First device check-in' : 'เริ่มต้นใช้งานครั้งแรก',
+      rewardLabel: `+20 XP · +15 ${copy.common.gemsUnit}`,
       xpReward: 20,
       gemReward: 15,
       done: true,
     },
     {
       id: 'q-lv1',
-      sticker: 'peace',
-      topLabel: '+25💎',
-      bottomLabel: 'LV 1',
+      title: uiLanguage === 'en' ? 'Complete lesson 1.1' : 'เรียนจบบทที่ 1.1',
+      rewardLabel: `+40 XP · +25 ${copy.common.gemsUnit}`,
       xpReward: 40,
       gemReward: 25,
       done: completedLessons.includes('1.1'),
     },
     {
       id: 'q-dual',
-      sticker: 'pair-heart',
-      topLabel: '+20💎',
-      bottomLabel: isEn ? 'TH / ISL' : 'ไทย/สากล',
+      title: uiLanguage === 'en' ? 'Explore both collections' : 'ลองดูคำศัพท์ทั้งสองชุด',
+      rewardLabel: `+30 XP · +20 ${copy.common.gemsUnit}`,
       xpReward: 30,
       gemReward: 20,
       done: hasSwitchedSystem,
     },
     {
       id: 'q-streak7',
-      sticker: 'fire',
-      topLabel: '+35💎',
-      bottomLabel: isEn ? '7 Days' : '7 วัน',
+      title: uiLanguage === 'en' ? 'Study on 7 consecutive days' : 'ฝึกต่อเนื่องครบ 7 วัน',
+      rewardLabel: `+50 XP · +35 ${copy.common.gemsUnit}`,
       xpReward: 50,
       gemReward: 35,
-      done: streak >= 7,
+      done: bestStreak >= 7,
     },
   ];
 
-  const defaultSelected =
-    dailyCards.find((q) => q.done && !claimedQuests.includes(q.id))?.id ??
-    dailyCards[1].id;
-  const [selectedCardId, setSelectedCardId] = useState<string>(defaultSelected);
-
-  const selectedQuest =
-    dailyCards.find((q) => q.id === selectedCardId) ?? dailyCards[0];
-  const selectedClaimed = claimedQuests.includes(selectedQuest.id);
+  const isUntouchedWelcomeBalance =
+    xp === 40 && gems === 50 && completedLessons.length === 0 && claimedQuests.length === 0;
 
   return (
-    <div className="relative flex min-h-full w-full flex-col overflow-hidden bg-[radial-gradient(ellipse_at_50%_14%,#DFF2C2_0%,#F3FAEA_44%,#FFFDF8_100%)] px-5 pt-4 pb-28 text-[#2C3424]">
-      {/* Soft Warm Pastel Sun Glow behind Hero Mascot */}
-      <div className="pointer-events-none absolute top-16 left-1/2 h-56 w-56 -translate-x-1/2 rounded-full bg-[#FDE8A6]/55 blur-[56px]" />
-
-      {/* TOP BAR (Centered Name + Status Pill | Settings Gear) */}
-      <div className="relative z-10 flex items-start justify-between">
-        <div className="h-10 w-10" aria-hidden="true" />
-
-        <div className="flex flex-col items-center">
-          <div className="flex items-center gap-1.5 text-lg font-black tracking-tight text-[#243018]">
-            <span className="max-w-[180px] truncate">{displayName}</span>
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pt-4 pb-10 md600:px-6 wide840:px-8">
+      {/* Header Row */}
+      <header className="flex flex-wrap items-center justify-between gap-3 rounded-panel border-2 border-ks-border bg-ks-surface p-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-panel border-2 border-ks-border bg-ks-primary-soft">
+            <FrogSticker
+              name={user.avatar}
+              size={44}
+              reducedMotion={reducedMotion}
+              equipped={companion.equipped}
+              decorative
+            />
           </div>
+          <div className="min-w-0">
+            <h1 className="truncate text-xl font-bold text-ks-ink">{displayName}</h1>
+            <p className="text-xs font-semibold text-ks-ink-secondary">
+              {user.isGuest
+                ? uiLanguage === 'en'
+                  ? 'Local device learner'
+                  : 'โปรไฟล์บนเครื่องนี้'
+                : user.email || displayName}
+            </p>
+          </div>
+        </div>
 
-          <button
-            type="button"
+        <div className="flex flex-wrap items-center gap-2">
+          <ActionButton
+            variant="secondary"
             onClick={() => {
               playTap();
-              if (user.isGuest) onOpenAuth();
+              onOpenAuth();
             }}
-            className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-[#DCE6CE] bg-white/85 px-3 py-0.5 text-[11px] font-extrabold text-[#536443] shadow-sm backdrop-blur-md transition active:scale-95"
           >
-            <span className="h-2 w-2 rounded-full bg-[#95C459] shadow-[0_0_8px_#95C459]" />
+            <UserIcon className="h-4 w-4" aria-hidden="true" />
             <span>
-              {user.isGuest
-                ? isEn
-                  ? `LV ${currentLevel} • Tap to Sign In`
-                  : `LV ${currentLevel} • แตะล็อกอิน`
-                : isEn
-                  ? `Learning • LV ${currentLevel}`
-                  : `กำลังฝึก • LV ${currentLevel}`}
+              {authConfigured && user.isGuest
+                ? copy.profile.signInAction
+                : copy.profile.localProfileAction}
             </span>
-          </button>
-        </div>
+          </ActionButton>
 
-        <button
-          type="button"
-          onClick={() => {
-            playTap();
-            onOpenSettings();
-          }}
-          aria-label="ตั้งค่า"
-          className="flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-[#4E5E3E] shadow-sm ring-1 ring-[#DCE6CE] backdrop-blur-md transition hover:bg-white active:scale-90"
-        >
-          <Settings className="h-5 w-5" />
-        </button>
-      </div>
-
-      {/* HERO MASCOT + GIANT STREAK NUMBER */}
-      <div className="relative z-10 mt-4 flex flex-col items-center text-center">
-        <div className="relative flex items-center justify-center">
-          <div className="pointer-events-none absolute h-28 w-28 rounded-full bg-[#FDE8A6]/70 blur-2xl" />
-          <FrogSticker
-            name={user.avatar}
-            size={128}
-            alt={user.name}
-            className="animate-frog-bounce relative z-10 drop-shadow-[0_12px_18px_rgba(78,138,49,0.2)]"
-          />
-        </div>
-
-        <div className="mt-2 flex items-start justify-center leading-none">
-          <span className="text-[64px] font-black tracking-tight text-[#243018]">
-            {streak}
-          </span>
-          <Flame className="mt-2 ml-1 h-7 w-7 fill-[#F59E0B] text-[#EA580C] drop-shadow-[0_4px_10px_rgba(234,88,12,0.35)]" />
-        </div>
-
-        <p className="mt-1.5 text-sm font-bold text-[#6E7D5E]">
-          {isEn
-            ? `Day Streak • ${completedLessons.length}/${TOTAL_LESSONS_COUNT} Lessons`
-            : `วันต่อเนื่อง • ผ่านแล้ว ${completedLessons.length}/${TOTAL_LESSONS_COUNT} บท`}
-        </p>
-      </div>
-
-      {/* 3-COLUMN PASTEL GLASS STAT PILL */}
-      <div className="relative z-10 mt-6 grid grid-cols-3 divide-x divide-[#E6EFE0] rounded-[24px] bg-white/90 py-3.5 shadow-[0_8px_24px_rgba(78,138,49,0.08)] ring-1 ring-[#DCE6CE] backdrop-blur-xl">
-        <div className="flex flex-col items-center justify-center px-2">
-          <Zap className="h-5 w-5 fill-[#95C459] text-[#6E9938]" />
-          <span className="mt-1.5 text-sm font-black text-[#243018]">{xp}</span>
-          <span className="text-[11px] font-bold text-[#7A886B]">XP</span>
-        </div>
-
-        <div className="flex flex-col items-center justify-center px-2">
-          <Gem className="h-5 w-5 fill-[#FCE8E7] text-[#D96B74]" />
-          <span className="mt-1.5 text-sm font-black text-[#243018]">{gems}</span>
-          <span className="text-[11px] font-bold text-[#7A886B]">
-            {isEn ? 'Gems' : 'อัญมณี'}
-          </span>
-        </div>
-
-        <div className="flex flex-col items-center justify-center px-2">
-          <Trophy className="h-5 w-5 fill-[#FDE8A6] text-[#C49110]" />
-          <span className="mt-1.5 text-sm font-black text-[#243018]">
-            {Math.round((completedLessons.length / TOTAL_LESSONS_COUNT) * 100)}%
-          </span>
-          <span className="text-[11px] font-bold text-[#7A886B]">
-            {isEn ? 'Progress' : 'คืบหน้า'}
-          </span>
-        </div>
-      </div>
-
-      {/* TODAY / DAILY QUESTS SECTION */}
-      <div className="relative z-10 mt-6">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-base font-black text-[#243018]">
-            {isEn ? 'Today' : 'วันนี้'}
-          </h2>
           <button
             type="button"
             onClick={() => {
               playTap();
               onOpenSettings();
             }}
-            className="inline-flex items-center gap-0.5 text-xs font-extrabold text-[#6E7D5E] transition hover:text-[#243018]"
+            aria-label={copy.profile.settingsBtn}
+            className="ks-focus-ring inline-flex min-h-[52px] items-center gap-1.5 rounded-control border-2 border-ks-border bg-white px-3.5 text-sm font-bold text-ks-ink hover:bg-ks-surface-subtle"
           >
-            <span>{isEn ? 'Settings' : 'ตั้งค่า'}</span>
-            <ChevronRight className="h-3.5 w-3.5" />
+            <Settings className="h-4 w-4" aria-hidden="true" />
+            <span>{copy.profile.settingsBtn}</span>
           </button>
         </div>
+      </header>
 
-        <div className="grid grid-cols-4 gap-2.5">
-          {dailyCards.map((card) => {
-            const active = selectedCardId === card.id;
-            const claimed = claimedQuests.includes(card.id);
-            return (
+      {/* Two-Column Tablet Workspace */}
+      <div className="grid grid-cols-1 gap-5 wide840:grid-cols-[1.15fr_1fr] wide840:items-start">
+        {/* Left Column: Pond / Compact Companion + Daily Goal */}
+        <div className="space-y-5">
+          {compactCompanion ? (
+            <section
+              aria-label={copy.profile.pondTitle}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-panel border-2 border-ks-border bg-ks-surface p-4"
+            >
+              <div>
+                <h2 className="text-base font-bold text-ks-ink">{copy.profile.pondTitle}</h2>
+                <p className="text-xs text-ks-ink-secondary">
+                  {uiLanguage === 'en'
+                    ? `${companion.blossoms.length} blossoms · Compact mode active`
+                    : `ดอกบัว ${companion.blossoms.length} ดอก · เปิดโหมดกะทัดรัดอยู่`}
+                </p>
+              </div>
+              <ActionButton variant="reward" onClick={onOpenWardrobe}>
+                <Sparkles className="h-4 w-4" aria-hidden="true" />
+                <span>{copy.profile.wardrobeBtn}</span>
+              </ActionButton>
+            </section>
+          ) : (
+            <KeroPond
+              companion={companion}
+              uiLanguage={uiLanguage}
+              reducedMotion={reducedMotion}
+              onFeedKero={onFeedKero}
+              onWaterPond={onWaterPond}
+              onOpenSign={onOpenSignInDictionary}
+              onRemoveSavedSign={onRemoveSavedSign}
+              onOpenWardrobe={onOpenWardrobe}
+            />
+          )}
+
+          {/* Daily Foreground Activity Goal */}
+          <section
+            aria-label={copy.profile.dailySectionTitle}
+            className="rounded-panel border-2 border-ks-border bg-ks-surface p-4"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-bold text-ks-ink">{copy.profile.dailyGoalTitle}</h2>
+              <span className="text-sm font-bold text-ks-ink tabular-nums">
+                {copy.learn.goalLabel(doneMinutes, dailyGoalMinutes)}
+              </span>
+            </div>
+            <div className="mt-2 h-3 w-full overflow-hidden rounded-full bg-ks-border">
+              <div
+                className="h-full rounded-full bg-ks-primary-depth"
+                style={{ width: `${goalPct}%` }}
+              />
+            </div>
+            <p className="mt-2 text-xs font-medium text-ks-ink-secondary">
+              {uiLanguage === 'en'
+                ? 'Counts active study time on Learn and Practice only; no camera required.'
+                : 'นับเฉพาะเวลาที่เปิดหน้าเรียนหรือหน้าฝึกท่าแบบใช้งานจริง ไม่บังคับเปิดกล้อง'}
+            </p>
+          </section>
+        </div>
+
+        {/* Right Column: Quick Links + Honest Stats + One-Time Milestones */}
+        <div className="space-y-5">
+          {/* Quick Links */}
+          <section
+            aria-label={copy.profile.quickLinksTitle}
+            className="space-y-2 rounded-panel border-2 border-ks-border bg-ks-surface p-4"
+          >
+            <h2 className="text-base font-bold text-ks-ink">{copy.profile.quickLinksTitle}</h2>
+            <div className="grid grid-cols-1 gap-2">
               <button
-                key={card.id}
                 type="button"
                 onClick={() => {
                   playTap();
-                  setSelectedCardId(card.id);
-                  if (card.done && !claimed) {
-                    onClaimQuest(card.id, card.xpReward, card.gemReward);
-                  }
+                  onJumpToSaved();
                 }}
-                className={`flex flex-col items-center justify-between rounded-[22px] px-1.5 py-3 transition-all duration-200 active:scale-95 ${
-                  active
-                    ? 'scale-[1.03] bg-gradient-to-b from-[#95C459] to-[#659E2F] text-white shadow-[0_10px_24px_rgba(101,158,47,0.38)] ring-2 ring-[#C5E39B]'
-                    : 'bg-white/90 text-[#2C3424] shadow-sm ring-1 ring-[#DCE6CE] hover:bg-white'
-                }`}
+                className="ks-focus-ring flex min-h-[48px] items-center justify-between rounded-control border border-ks-border bg-ks-surface-subtle px-3.5 py-2 text-left text-sm font-bold text-ks-ink hover:bg-ks-primary-soft"
               >
-                <span className="text-[11px] font-black">
-                  {claimed ? (
-                    <span
-                      className={`inline-flex items-center gap-0.5 ${
-                        active ? 'text-[#ECFCCB]' : 'text-[#5E992D]'
-                      }`}
-                    >
-                      <Check className="h-3.5 w-3.5 stroke-[3]" />
-                    </span>
-                  ) : (
-                    card.topLabel
-                  )}
+                <span className="flex items-center gap-2">
+                  <Bookmark className="h-4 w-4 text-ks-primary-depth" aria-hidden="true" />
+                  <span>{uiLanguage === 'en' ? 'Saved signs' : 'คำศัพท์ที่บันทึกไว้'}</span>
                 </span>
-
-                <div className="my-1.5 flex h-10 w-10 items-center justify-center">
-                  <FrogSticker
-                    name={card.sticker}
-                    size={36}
-                    alt={card.bottomLabel}
-                  />
-                </div>
-
-                <span
-                  className={`text-[10px] font-extrabold ${
-                    active ? 'text-white' : 'text-[#7A886B]'
-                  }`}
-                >
-                  {card.bottomLabel}
+                <span className="flex items-center gap-1 tabular-nums">
+                  {savedCount}
+                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
                 </span>
               </button>
-            );
-          })}
-        </div>
 
-        {/* Action Hint Pill for Selected Quest or Guest Login */}
-        <div className="mt-3.5 flex items-center justify-between gap-2 rounded-2xl bg-white/90 px-3.5 py-2.5 shadow-sm ring-1 ring-[#DCE6CE]">
-          <div className="min-w-0 text-xs font-extrabold text-[#4E5E3E]">
-            {selectedClaimed
-              ? isEn
-                ? `Claimed "${selectedQuest.bottomLabel}" ✓`
-                : `รับรางวัล "${selectedQuest.bottomLabel}" แล้ว ✓`
-              : selectedQuest.done
-                ? isEn
-                  ? `Ready to claim ${selectedQuest.topLabel} +${selectedQuest.xpReward} XP!`
-                  : `พร้อมรับ ${selectedQuest.topLabel} +${selectedQuest.xpReward} XP!`
-                : isEn
-                  ? `Complete "${selectedQuest.bottomLabel}" to unlock`
-                  : `ทำภารกิจ "${selectedQuest.bottomLabel}" เพื่อปลดล็อก`}
-          </div>
+              <button
+                type="button"
+                onClick={() => {
+                  playTap();
+                  onJumpToReview();
+                }}
+                className="ks-focus-ring flex min-h-[48px] items-center justify-between rounded-control border border-ks-border bg-ks-surface-subtle px-3.5 py-2 text-left text-sm font-bold text-ks-ink hover:bg-ks-primary-soft"
+              >
+                <span className="flex items-center gap-2">
+                  <Flower2 className="h-4 w-4 text-ks-correction-ink" aria-hidden="true" />
+                  <span>{uiLanguage === 'en' ? 'Due review queue' : 'คำที่ถึงกำหนดทบทวน'}</span>
+                </span>
+                <span className="flex items-center gap-1 tabular-nums">
+                  {dueCount}
+                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                </span>
+              </button>
 
-          {!selectedClaimed && selectedQuest.done ? (
-            <button
-              type="button"
-              onClick={() =>
-                onClaimQuest(
-                  selectedQuest.id,
-                  selectedQuest.xpReward,
-                  selectedQuest.gemReward
-                )
-              }
-              className="duo-btn-green shrink-0 rounded-xl px-3 py-1.5 text-xs font-black"
-            >
-              {isEn ? 'Claim' : 'รับรางวัล'}
-            </button>
-          ) : user.isGuest ? (
-            <button
-              type="button"
-              onClick={() => {
-                playTap();
-                onOpenAuth();
-              }}
-              className="duo-btn-green inline-flex shrink-0 items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-black"
-            >
-              <LogIn className="h-3.5 w-3.5" />
-              <span>{isEn ? 'Sign In' : 'ล็อกอิน'}</span>
-            </button>
-          ) : null}
+              <button
+                type="button"
+                onClick={() => {
+                  playTap();
+                  onJumpToLessons();
+                }}
+                className="ks-focus-ring flex min-h-[48px] items-center justify-between rounded-control border border-ks-border bg-ks-surface-subtle px-3.5 py-2 text-left text-sm font-bold text-ks-ink hover:bg-ks-primary-soft"
+              >
+                <span className="flex items-center gap-2">
+                  <GraduationCap className="h-4 w-4 text-ks-ink" aria-hidden="true" />
+                  <span>{uiLanguage === 'en' ? 'Completed lessons' : 'บทเรียนที่ผ่านแล้ว'}</span>
+                </span>
+                <span className="flex items-center gap-1 tabular-nums">
+                  {completedLessons.length}/{TOTAL_LESSONS_COUNT}
+                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                </span>
+              </button>
+            </div>
+          </section>
+
+          {/* Honest Stats Card */}
+          <section
+            aria-label={uiLanguage === 'en' ? 'Study records' : 'สถิติการฝึก'}
+            className="space-y-3 rounded-panel border-2 border-ks-border bg-ks-surface p-4"
+          >
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="rounded-control border border-ks-border bg-ks-canvas p-3">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-ks-ink-secondary">
+                  <Flame className="h-4 w-4 text-[#C2410C]" aria-hidden="true" />
+                  <span>{copy.profile.verifiedStreakLabel}</span>
+                </div>
+                <div className="mt-1 text-2xl font-bold text-ks-ink tabular-nums">
+                  {streaks.current}
+                </div>
+              </div>
+
+              <div className="rounded-control border border-ks-border bg-ks-canvas p-3">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-ks-ink-secondary">
+                  <Trophy className="h-4 w-4 text-ks-reward-ink" aria-hidden="true" />
+                  <span>{copy.profile.bestStreakLabel}</span>
+                </div>
+                <div className="mt-1 text-2xl font-bold text-ks-ink tabular-nums">
+                  {bestStreak}
+                </div>
+              </div>
+
+              <div className="rounded-control border border-ks-border bg-ks-canvas p-3">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-ks-ink-secondary">
+                  <Zap className="h-4 w-4 text-ks-primary-depth" aria-hidden="true" />
+                  <span>XP</span>
+                </div>
+                <div className="mt-1 text-xl font-bold text-ks-ink tabular-nums">{xp}</div>
+              </div>
+
+              <div className="rounded-control border border-ks-border bg-ks-canvas p-3">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-ks-ink-secondary">
+                  <Gem className="h-4 w-4 text-ks-correction-ink" aria-hidden="true" />
+                  <span>{uiLanguage === 'en' ? 'Gems' : 'อัญมณี'}</span>
+                </div>
+                <div className="mt-1 text-xl font-bold text-ks-ink tabular-nums">{gems}</div>
+              </div>
+            </div>
+
+            {legacyStreak > streaks.current && (
+              <p className="text-xs font-medium text-ks-ink-secondary">
+                {copy.profile.legacyStreakNote(legacyStreak)}
+              </p>
+            )}
+            {isUntouchedWelcomeBalance && (
+              <p className="text-xs font-medium text-ks-ink-secondary">
+                {copy.profile.welcomeGrantNote}
+              </p>
+            )}
+          </section>
+
+          {/* One-Time Milestones (preserving legacy quest IDs cleanly) */}
+          <section
+            aria-label={copy.profile.milestonesSectionTitle}
+            className="space-y-2.5 rounded-panel border-2 border-ks-border bg-ks-surface p-4"
+          >
+            <h2 className="text-base font-bold text-ks-ink">
+              {copy.profile.milestonesSectionTitle}
+            </h2>
+
+            <div className="space-y-2">
+              {milestones.map((m) => {
+                const claimed = claimedQuests.includes(m.id);
+                return (
+                  <div
+                    key={m.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-ks-border bg-ks-canvas px-3.5 py-2.5"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-bold text-ks-ink">{m.title}</div>
+                      <div className="text-xs font-medium text-ks-ink-secondary tabular-nums">
+                        {m.rewardLabel}
+                      </div>
+                    </div>
+
+                    {claimed ? (
+                      <span className="inline-flex items-center gap-1 rounded-control bg-ks-primary-soft px-2.5 py-1 text-xs font-bold text-ks-ink">
+                        <Check className="h-3.5 w-3.5 text-ks-primary-depth" aria-hidden="true" />
+                        <span>{uiLanguage === 'en' ? 'Claimed' : 'รับแล้ว'}</span>
+                      </span>
+                    ) : m.done ? (
+                      <ActionButton
+                        variant="primary"
+                        onClick={() => onClaimQuest(m.id, m.xpReward, m.gemReward)}
+                      >
+                        {uiLanguage === 'en' ? 'Claim' : 'รับรางวัล'}
+                      </ActionButton>
+                    ) : (
+                      <span className="rounded-control border border-ks-border bg-white px-2.5 py-1 text-xs font-semibold text-ks-ink-muted">
+                        {uiLanguage === 'en' ? 'In progress' : 'กำลังสะสม'}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
         </div>
       </div>
     </div>

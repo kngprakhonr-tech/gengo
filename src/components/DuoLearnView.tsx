@@ -1,19 +1,40 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Bookmark,
   Camera,
   Check,
+  CheckCircle2,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
+  Flower2,
   Heart,
-  Play,
-  Star,
+  List,
+  Lock,
+  Map as MapIcon,
+  RotateCcw,
   Volume2,
   X,
 } from 'lucide-react';
 import { SIGN_ENTRIES } from '../data/signData';
-import { SignEntry, SignSystem } from '../types/sign';
+import { CompanionState, selectDueReviews } from '../state/companionStore';
+import {
+  PlaybackSpeed,
+  PracticeLaunchContext,
+  SignEntry,
+  SignSystem,
+  UiLanguage,
+} from '../types/sign';
+import { getUiCopy } from '../utils/i18n';
+import { buildQuizRound, selectQuizTargets } from '../utils/quizEngine';
+import { makeSignKey } from '../utils/searchSigns';
+import { getSignPrimaryLabel, getSignSecondaryLabel, resolveSignMedia } from '../utils/signMedia';
 import { playCorrect, playTap, playWin, playWrong } from '../utils/soundFx';
+import { ActionButton } from './ActionButton';
+import { ChoiceGroup } from './ChoiceGroup';
+import { FrogMascot } from './FrogMascot';
 import { FrogSticker, FrogStickerName } from './FrogSticker';
+import { SignStage } from './SignStage';
 
 const LEVEL_TITLES_EN: Record<number, string> = {
   1: 'Foundations',
@@ -22,6 +43,24 @@ const LEVEL_TITLES_EN: Record<number, string> = {
   4: 'Grammar & Expression',
   5: 'Real-World Practice',
   6: 'Receptive & Assessment',
+};
+
+const WORLD_BIOMES_TH: Record<number, string> = {
+  1: 'ทุ่งหญ้า',
+  2: 'ทะเลทราย',
+  3: 'มหาสมุทร',
+  4: 'ทุ่งหิมะ',
+  5: 'ค่ำคืนดวงดาว',
+  6: 'อาทิตย์อัสดง',
+};
+
+const WORLD_BIOMES_EN: Record<number, string> = {
+  1: 'Meadow',
+  2: 'Desert',
+  3: 'Ocean',
+  4: 'Snowfield',
+  5: 'Starry Night',
+  6: 'Sunset',
 };
 
 const LESSON_TITLES_EN: Record<string, string> = {
@@ -81,9 +120,9 @@ export const CURRICULUM_LEVELS: CurriculumLevel[] = [
     level: 1,
     monthLabel: 'เดือนที่ 1',
     title: 'ปูพื้นฐาน',
-    bannerStyle: 'bg-[#4DAE51] border-b-4 border-[#36893A] text-white',
-    nodeStyle: 'bg-[#7ED348] border-b-[6px] border-b-[#55A328]',
-    pathColor: 'rgba(255,255,255,0.88)',
+    bannerStyle: 'bg-[#2E7232] border-b-4 border-[#1F5322] text-white',
+    nodeStyle: 'bg-[#95C459] border-b-[5px] border-b-[#558A28] text-[#2C3424]',
+    pathColor: 'rgba(255,255,255,0.9)',
     bannerSticker: 'hero',
     mapImage: '/maps/lv1-meadow.webp',
     sideStickerLeft: 'peace',
@@ -108,7 +147,7 @@ export const CURRICULUM_LEVELS: CurriculumLevel[] = [
         signIds: ['one-to-five', 'today'],
         xp: 30,
         gems: 10,
-        offsetClass: '-translate-x-10',
+        offsetClass: '-translate-x-8',
       },
       {
         id: '1.3',
@@ -118,7 +157,7 @@ export const CURRICULUM_LEVELS: CurriculumLevel[] = [
         signIds: ['hello', 'thank-you', 'sorry', 'name'],
         xp: 40,
         gems: 15,
-        offsetClass: 'translate-x-10',
+        offsetClass: 'translate-x-8',
       },
       {
         id: '1.4',
@@ -136,8 +175,8 @@ export const CURRICULUM_LEVELS: CurriculumLevel[] = [
     level: 2,
     monthLabel: 'เดือนที่ 2',
     title: 'คำศัพท์ชีวิตประจำวัน',
-    bannerStyle: 'bg-[#E5A95C] border-b-4 border-[#C28436] text-[#4A2B05]',
-    nodeStyle: 'bg-[#F4B956] border-b-[6px] border-b-[#CA8B28]',
+    bannerStyle: 'bg-[#E5A95C] border-b-4 border-[#B87B2D] text-[#3B2104]',
+    nodeStyle: 'bg-[#F4B956] border-b-[5px] border-b-[#B87B20] text-[#3B2104]',
     pathColor: 'rgba(255,255,255,0.92)',
     bannerSticker: 'eat',
     mapImage: '/maps/lv2-desert.webp',
@@ -163,7 +202,7 @@ export const CURRICULUM_LEVELS: CurriculumLevel[] = [
         signIds: ['eat', 'water'],
         xp: 40,
         gems: 15,
-        offsetClass: '-translate-x-10',
+        offsetClass: '-translate-x-8',
       },
       {
         id: '2.3',
@@ -173,7 +212,7 @@ export const CURRICULUM_LEVELS: CurriculumLevel[] = [
         signIds: ['go-travel', 'help'],
         xp: 45,
         gems: 15,
-        offsetClass: 'translate-x-10',
+        offsetClass: 'translate-x-8',
       },
       {
         id: '2.4',
@@ -191,9 +230,9 @@ export const CURRICULUM_LEVELS: CurriculumLevel[] = [
     level: 3,
     monthLabel: 'เดือนที่ 3',
     title: 'เริ่ม Conversation',
-    bannerStyle: 'bg-[#0E94A8] border-b-4 border-[#086E7D] text-white',
-    nodeStyle: 'bg-[#22B8CF] border-b-[6px] border-b-[#0B8599]',
-    pathColor: 'rgba(218,248,255,0.85)',
+    bannerStyle: 'bg-[#096473] border-b-4 border-[#064853] text-white',
+    nodeStyle: 'bg-[#56D2E4] border-b-[5px] border-b-[#0B7789] text-[#0D3038]',
+    pathColor: 'rgba(218,248,255,0.88)',
     bannerSticker: 'pair-heart',
     mapImage: '/maps/lv3-ocean.webp',
     sideStickerLeft: 'mirror',
@@ -218,7 +257,7 @@ export const CURRICULUM_LEVELS: CurriculumLevel[] = [
         signIds: ['eat', 'help'],
         xp: 45,
         gems: 15,
-        offsetClass: '-translate-x-10',
+        offsetClass: '-translate-x-8',
       },
       {
         id: '3.3',
@@ -228,7 +267,7 @@ export const CURRICULUM_LEVELS: CurriculumLevel[] = [
         signIds: ['hello', 'happy'],
         xp: 50,
         gems: 20,
-        offsetClass: 'translate-x-10',
+        offsetClass: 'translate-x-8',
         mode: 'dialogue',
       },
       {
@@ -248,9 +287,9 @@ export const CURRICULUM_LEVELS: CurriculumLevel[] = [
     level: 4,
     monthLabel: 'เดือนที่ 4',
     title: 'Grammar & Expression',
-    bannerStyle: 'bg-[#6BC5E0] border-b-4 border-[#439EB9] text-[#0D3B4D]',
-    nodeStyle: 'bg-[#5CC1E3] border-b-[6px] border-b-[#3293B5]',
-    pathColor: 'rgba(92,193,227,0.65)',
+    bannerStyle: 'bg-[#6BC5E0] border-b-4 border-[#3D93AE] text-[#0D3342]',
+    nodeStyle: 'bg-[#8BD9EF] border-b-[5px] border-b-[#328CA9] text-[#0D3342]',
+    pathColor: 'rgba(92,193,227,0.75)',
     bannerSticker: 'big-heart',
     mapImage: '/maps/lv4-snow.webp',
     sideStickerLeft: 'blep',
@@ -275,7 +314,7 @@ export const CURRICULUM_LEVELS: CurriculumLevel[] = [
         signIds: ['help', 'understand'],
         xp: 50,
         gems: 20,
-        offsetClass: '-translate-x-10',
+        offsetClass: '-translate-x-8',
       },
       {
         id: '4.3',
@@ -285,7 +324,7 @@ export const CURRICULUM_LEVELS: CurriculumLevel[] = [
         signIds: ['happy', 'sorry', 'love'],
         xp: 55,
         gems: 20,
-        offsetClass: 'translate-x-10',
+        offsetClass: 'translate-x-8',
       },
       {
         id: '4.4',
@@ -304,8 +343,8 @@ export const CURRICULUM_LEVELS: CurriculumLevel[] = [
     monthLabel: 'เดือนที่ 5',
     title: 'เน้นใช้งานจริง',
     bannerStyle: 'bg-[#104A8E] border-b-4 border-[#093061] text-white',
-    nodeStyle: 'bg-[#3B82F6] border-b-[6px] border-b-[#1D4ED8]',
-    pathColor: 'rgba(255,255,255,0.78)',
+    nodeStyle: 'bg-[#6EA8FE] border-b-[5px] border-b-[#1D4ED8] text-[#0E2244]',
+    pathColor: 'rgba(255,255,255,0.82)',
     bannerSticker: 'car',
     mapImage: '/maps/lv5-night.jpg',
     sideStickerLeft: 'guitar',
@@ -330,7 +369,7 @@ export const CURRICULUM_LEVELS: CurriculumLevel[] = [
         signIds: ['go-travel', 'help', 'understand'],
         xp: 55,
         gems: 20,
-        offsetClass: '-translate-x-10',
+        offsetClass: '-translate-x-8',
       },
       {
         id: '5.3',
@@ -340,7 +379,7 @@ export const CURRICULUM_LEVELS: CurriculumLevel[] = [
         signIds: ['family', 'happy', 'love'],
         xp: 60,
         gems: 25,
-        offsetClass: 'translate-x-10',
+        offsetClass: 'translate-x-8',
       },
       {
         id: '5.4',
@@ -359,8 +398,8 @@ export const CURRICULUM_LEVELS: CurriculumLevel[] = [
     level: 6,
     monthLabel: 'เดือนที่ 6',
     title: 'Practice & ประเมินผล',
-    bannerStyle: 'bg-gradient-to-r from-[#A58AE8] to-[#F3969A] border-b-4 border-[#8A6BC9] text-white',
-    nodeStyle: 'bg-[#F48FA0] border-b-[6px] border-b-[#D46276]',
+    bannerStyle: 'bg-[#694494] border-b-4 border-[#4F3173] text-white',
+    nodeStyle: 'bg-[#F5A7AC] border-b-[5px] border-b-[#B55460] text-[#4C171E]',
     pathColor: 'rgba(255,250,240,0.9)',
     bannerSticker: 'fire',
     mapImage: '/maps/lv6-sunset.webp',
@@ -376,7 +415,7 @@ export const CURRICULUM_LEVELS: CurriculumLevel[] = [
         signIds: ['thank-you', 'water', 'happy'],
         xp: 80,
         gems: 35,
-        offsetClass: '-translate-x-8',
+        offsetClass: '-translate-x-6',
         mode: 'receptive',
       },
       {
@@ -387,7 +426,7 @@ export const CURRICULUM_LEVELS: CurriculumLevel[] = [
         signIds: ['hello', 'help', 'understand', 'love'],
         xp: 120,
         gems: 60,
-        offsetClass: 'translate-x-8',
+        offsetClass: 'translate-x-6',
         mode: 'receptive',
       },
     ],
@@ -399,82 +438,94 @@ export const TOTAL_LESSONS_COUNT = CURRICULUM_LEVELS.reduce(
   0
 );
 
+interface ScenarioPack {
+  id: string;
+  titleTh: string;
+  titleEn: string;
+  signIds: string[];
+}
+
+const SCENARIO_PACKS: ScenarioPack[] = [
+  {
+    id: 'sc-greet',
+    titleTh: 'ทักทายเพื่อนร่วมชั้น',
+    titleEn: 'Greeting a classmate',
+    signIds: ['hello', 'nice-to-meet', 'thank-you'],
+  },
+  {
+    id: 'sc-polite',
+    titleTh: 'ขอความช่วยเหลืออย่างสุภาพ',
+    titleEn: 'Asking for help politely',
+    signIds: ['sorry', 'help', 'thank-you'],
+  },
+];
+
 interface DuoLearnViewProps {
   signSystem: SignSystem;
+  uiLanguage: UiLanguage;
+  onChangeSignSystem: (next: SignSystem) => void;
   completedLessons: string[];
   claimedChests: number[];
   hearts: number;
-  isSimulator?: boolean;
+  dailyGoalMinutes: 2 | 5 | 10;
+  todayStudySeconds: number;
+  defaultSlowVideo: boolean;
+  reducedMotion: boolean;
+  companion: CompanionState;
   initialLevelOverride?: number;
+  expandedLevel?: number;
+  onExpandedLevelChange?: (lvl: number) => void;
+  triggerReviewNonce?: number;
   onLoseHeart: () => void;
   onCompleteLesson: (lessonId: string, xp: number, gems: number) => void;
   onClaimChest: (level: number, gems: number) => void;
-  onGoToCamera: (signId: string) => void;
+  onToggleSaveSign: (system: SignSystem, signId: string) => void;
+  onRecordQuizOutcome: (opts: { system: SignSystem; signId: string; correct: boolean }) => {
+    blossomAdded: boolean;
+    unlockedNow: string[];
+  };
+  onSaveResume: (system: SignSystem, lessonId: string, signId: string, stepIdx: number) => void;
+  onClearResume: (system: SignSystem) => void;
+  onGoToPractice: (ctx: PracticeLaunchContext) => void;
+  onOpenSavedDictionary: () => void;
+  onOpenPond?: () => void;
+  onImmersiveChange?: (immersive: boolean) => void;
 }
+
+type ActiveSession =
+  | { kind: 'lesson'; node: SubLessonNode; levelNum: number; attemptSeed: string }
+  | { kind: 'review'; signIds: string[]; attemptSeed: string }
+  | { kind: 'scenario'; pack: ScenarioPack; attemptSeed: string };
 
 export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
   signSystem,
+  uiLanguage,
+  onChangeSignSystem,
   completedLessons,
   claimedChests,
   hearts,
-  isSimulator = false,
+  dailyGoalMinutes,
+  todayStudySeconds,
+  defaultSlowVideo,
+  reducedMotion,
+  companion,
   initialLevelOverride,
+  expandedLevel: controlledExpandedLevel,
+  onExpandedLevelChange,
+  triggerReviewNonce = 0,
   onLoseHeart,
   onCompleteLesson,
   onClaimChest,
-  onGoToCamera,
+  onToggleSaveSign,
+  onRecordQuizOutcome,
+  onSaveResume,
+  onClearResume,
+  onGoToPractice,
+  onOpenSavedDictionary,
+  onOpenPond,
+  onImmersiveChange,
 }) => {
-  // Find the user's latest (first uncompleted) level & lesson
-  const latestTarget = useMemo(() => {
-    for (const lvl of CURRICULUM_LEVELS) {
-      for (const lesson of lvl.lessons) {
-        if (!completedLessons.includes(lesson.id)) {
-          return { level: lvl.level, lessonId: lesson.id };
-        }
-      }
-    }
-    const lastLvl = CURRICULUM_LEVELS[CURRICULUM_LEVELS.length - 1];
-    const lastLesson = lastLvl.lessons[lastLvl.lessons.length - 1];
-    return { level: lastLvl.level, lessonId: lastLesson.id };
-  }, [completedLessons]);
-
-  const [expandedLevel, setExpandedLevel] = useState<number>(latestTarget.level);
-  const [activeLesson, setActiveLesson] = useState<SubLessonNode | null>(null);
-  const [stepIdx, setStepIdx] = useState(0);
-  const [slowMode, setSlowMode] = useState(false);
-  const [quizChoice, setQuizChoice] = useState<string | null>(null);
-  const [quizStatus, setQuizStatus] = useState<'idle' | 'correct' | 'wrong'>('idle');
-  const [finished, setFinished] = useState(false);
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const latestNodeRef = useRef<HTMLDivElement | null>(null);
-  const levelSectionRefs = useRef<Record<number, HTMLElement | null>>({});
-
-  const handleToggleLevel = (levelNum: number) => {
-    playTap();
-    const next = expandedLevel === levelNum ? 0 : levelNum;
-    setExpandedLevel(next);
-    if (next !== 0) {
-      window.setTimeout(() => {
-        levelSectionRefs.current[next]?.scrollIntoView({
-          behavior: 'smooth',
-          block: 'start',
-        });
-      }, 60);
-    }
-  };
-
-  // Auto-expand & smoothly scroll to the user's latest lesson when they have progress
-  useEffect(() => {
-    setExpandedLevel(initialLevelOverride ?? latestTarget.level);
-    if (completedLessons.length === 0) return;
-    const tid = window.setTimeout(() => {
-      latestNodeRef.current?.scrollIntoView({
-        behavior: 'smooth',
-        block: 'center',
-      });
-    }, 140);
-    return () => window.clearTimeout(tid);
-  }, [initialLevelOverride, latestTarget.level, latestTarget.lessonId, completedLessons.length]);
+  const copy = getUiCopy(uiLanguage);
 
   const signMap = useMemo(() => {
     const m = new Map<string, SignEntry>();
@@ -482,612 +533,1407 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
     return m;
   }, []);
 
-  const activeSigns = useMemo(() => {
-    if (!activeLesson) return [];
-    return activeLesson.signIds
-      .map((id) => signMap.get(id))
-      .filter((s): s is SignEntry => Boolean(s));
-  }, [activeLesson, signMap]);
+  const validSignIds = useMemo(() => new Set(SIGN_ENTRIES.map((s) => s.id)), []);
 
-  const isReceptiveMode = activeLesson?.mode === 'receptive';
-  const isQuizStep =
-    activeLesson !== null && (isReceptiveMode || stepIdx === activeSigns.length);
-  const currentSign = activeSigns[stepIdx];
-  const quizTarget = isReceptiveMode ? activeSigns[stepIdx] ?? activeSigns[0] : activeSigns[0];
+  const dueReviews = useMemo(
+    () => selectDueReviews(companion, signSystem, validSignIds),
+    [companion, signSystem, validSignIds]
+  );
 
-  const quizOptions = useMemo(() => {
-    if (!quizTarget) return [];
-    const others = SIGN_ENTRIES.filter((s) => s.id !== quizTarget.id).slice(0, 3);
-    return [quizTarget, ...others].sort((a, b) => a.id.localeCompare(b.id));
-  }, [quizTarget]);
+  const savedInSystem = useMemo(
+    () => companion.saved.filter((k) => k.startsWith(`${signSystem}:`)),
+    [companion.saved, signSystem]
+  );
+
+  // Determine current target level & lesson
+  const latestTarget = useMemo(() => {
+    for (const lvl of CURRICULUM_LEVELS) {
+      for (const lesson of lvl.lessons) {
+        if (!completedLessons.includes(lesson.id)) {
+          return { level: lvl, lesson };
+        }
+      }
+    }
+    const lastLvl = CURRICULUM_LEVELS[CURRICULUM_LEVELS.length - 1];
+    return { level: lastLvl, lesson: lastLvl.lessons[lastLvl.lessons.length - 1] };
+  }, [completedLessons]);
+
+  const resumeCheckpoint = companion.resume[signSystem];
+  const resumeLessonNode = useMemo(() => {
+    if (!resumeCheckpoint) return null;
+    for (const lvl of CURRICULUM_LEVELS) {
+      const found = lvl.lessons.find((l) => l.id === resumeCheckpoint.lessonId);
+      if (found) return { level: lvl, lesson: found, stepIdx: resumeCheckpoint.stepIdx };
+    }
+    return null;
+  }, [resumeCheckpoint]);
+
+  const heroLevel = resumeLessonNode?.level ?? latestTarget.level;
+  const heroLesson = resumeLessonNode?.lesson ?? latestTarget.lesson;
+
+  const [uncontrolledExpandedLevel, setUncontrolledExpandedLevel] = useState<number>(
+    initialLevelOverride ?? heroLevel.level
+  );
+  const expandedLevel = controlledExpandedLevel ?? uncontrolledExpandedLevel;
+  const setExpandedLevel = (lvl: number) => {
+    setUncontrolledExpandedLevel(lvl);
+    onExpandedLevelChange?.(lvl);
+  };
+  const [viewMode, setViewMode] = useState<'map' | 'list'>('map');
+  const [selectedInspectorLessonId, setSelectedInspectorLessonId] = useState<string>(
+    heroLesson.id
+  );
+
+  // Session state
+  const [session, setSession] = useState<ActiveSession | null>(null);
+  const [stepIdx, setStepIdx] = useState(0);
+  const [slowMode, setSlowMode] = useState<boolean>(defaultSlowVideo);
+  const [replayToken, setReplayToken] = useState(0);
+  const [showGuidance, setShowGuidance] = useState(false);
+  const [quizVideoFailed, setQuizVideoFailed] = useState(false);
+  const sessionBody = useRef<HTMLDivElement>(null);
+  const feedback = useRef<HTMLDivElement>(null);
+  const [quizChoice, setQuizChoice] = useState<string | null>(null);
+  const [quizStatus, setQuizStatus] = useState<'idle' | 'correct' | 'wrong'>('idle');
+  const [deferredRetryIds, setDeferredRetryIds] = useState<string[]>([]);
+  const [inRetryRound, setInRetryRound] = useState(false);
+  const [retryQueueIdx, setRetryQueueIdx] = useState(0);
+  const [finished, setFinished] = useState(false);
+  const [sessionBlossomSign, setSessionBlossomSign] = useState<string | null>(null);
+  const [sessionCompletedFirstTime, setSessionCompletedFirstTime] = useState(false);
+  const [speechNotice, setSpeechNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    if (videoRef.current) {
-      videoRef.current.playbackRate = slowMode ? 0.5 : 1.0;
-    }
-  }, [slowMode, stepIdx, activeLesson, signSystem]);
+    if (sessionBody.current) sessionBody.current.scrollTop = 0;
+  }, [stepIdx, retryQueueIdx, inRetryRound, finished]);
 
-  const startLesson = (node: SubLessonNode) => {
+  useEffect(() => {
+    if (quizStatus !== 'idle' && typeof feedback.current?.scrollIntoView === 'function') {
+      feedback.current.scrollIntoView({ block: 'nearest' });
+    }
+  }, [quizStatus]);
+
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const sessionDialogRef = useRef<HTMLDivElement | null>(null);
+  const sessionCloseRef = useRef<HTMLButtonElement | null>(null);
+  const levelRefs = useRef<Record<number, HTMLElement | null>>({});
+
+  useEffect(() => {
+    if (initialLevelOverride) {
+      setExpandedLevel(initialLevelOverride);
+    }
+  }, [initialLevelOverride]);
+
+  const lessonTitleFor = (node: SubLessonNode) =>
+    uiLanguage === 'en' ? LESSON_TITLES_EN[node.id] ?? node.title : node.title;
+
+  const levelTitleFor = (lvl: CurriculumLevel) =>
+    uiLanguage === 'en' ? LEVEL_TITLES_EN[lvl.level] ?? lvl.title : lvl.title;
+
+  const biomeNameFor = (levelNum: number) =>
+    uiLanguage === 'en'
+      ? WORLD_BIOMES_EN[levelNum] ?? ''
+      : WORLD_BIOMES_TH[levelNum] ?? '';
+
+  const startLesson = (
+    node: SubLessonNode,
+    levelNum: number,
+    initialStep = 0,
+    triggerEl?: HTMLElement | null
+  ) => {
     playTap();
-    setActiveLesson(node);
-    setStepIdx(0);
-    setSlowMode(false);
+    returnFocusRef.current = triggerEl ?? (document.activeElement as HTMLElement | null);
+    setExpandedLevel(levelNum);
+    setSelectedInspectorLessonId(node.id);
+    setSession({
+      kind: 'lesson',
+      node,
+      levelNum,
+      attemptSeed: `${node.id}:${completedLessons.length}:${Date.now()}`,
+    });
+    setStepIdx(Math.min(initialStep, Math.max(0, node.signIds.length - 1)));
+    setSlowMode(defaultSlowVideo);
+    setReplayToken(0);
+    setShowGuidance(false);
     setQuizChoice(null);
     setQuizStatus('idle');
+    setDeferredRetryIds([]);
+    setInRetryRound(false);
+    setRetryQueueIdx(0);
     setFinished(false);
+    setSessionBlossomSign(null);
+    setSessionCompletedFirstTime(false);
+    setSpeechNotice(null);
+
+    const firstSignId = node.signIds[Math.min(initialStep, node.signIds.length - 1)] ?? node.signIds[0];
+    if (firstSignId) {
+      onSaveResume(signSystem, node.id, firstSignId, initialStep);
+    }
   };
 
-  const speakSign = (sign: SignEntry) => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  const startDueReviewSession = (triggerEl?: HTMLElement | null) => {
+    if (dueReviews.length === 0) return;
+    playTap();
+    returnFocusRef.current = triggerEl ?? (document.activeElement as HTMLElement | null);
+    setSession({
+      kind: 'review',
+      signIds: dueReviews.map((d) => d.signId),
+      attemptSeed: `review:${Date.now()}`,
+    });
+    setStepIdx(0);
+    setSlowMode(defaultSlowVideo);
+    setReplayToken(0);
+    setShowGuidance(false);
+    setQuizChoice(null);
+    setQuizStatus('idle');
+    setDeferredRetryIds([]);
+    setInRetryRound(false);
+    setRetryQueueIdx(0);
+    setFinished(false);
+    setSessionBlossomSign(null);
+    setSessionCompletedFirstTime(false);
+    setSpeechNotice(null);
+  };
+
+  const startScenarioSession = (pack: ScenarioPack, triggerEl?: HTMLElement | null) => {
+    playTap();
+    returnFocusRef.current = triggerEl ?? (document.activeElement as HTMLElement | null);
+    setSession({
+      kind: 'scenario',
+      pack,
+      attemptSeed: `${pack.id}:${Date.now()}`,
+    });
+    setStepIdx(0);
+    setSlowMode(defaultSlowVideo);
+    setReplayToken(0);
+    setShowGuidance(false);
+    setQuizChoice(null);
+    setQuizStatus('idle');
+    setDeferredRetryIds([]);
+    setInRetryRound(false);
+    setRetryQueueIdx(0);
+    setFinished(false);
+    setSessionBlossomSign(null);
+    setSessionCompletedFirstTime(false);
+    setSpeechNotice(null);
+  };
+
+  useEffect(() => {
+    if (triggerReviewNonce > 0 && dueReviews.length > 0) {
+      startDueReviewSession();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [triggerReviewNonce]);
+
+  const closeSession = () => {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    onImmersiveChange?.(false);
+    setSession(null);
+    const prev = returnFocusRef.current;
+    if (prev && typeof prev.focus === 'function') {
+      window.requestAnimationFrame(() => prev.focus());
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      onImmersiveChange?.(false);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Focus close button + Escape + Tab trap during active session
+  useEffect(() => {
+    onImmersiveChange?.(Boolean(session));
+    if (!session) return;
+    const tid = window.setTimeout(() => sessionCloseRef.current?.focus(), 20);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        closeSession();
+        return;
+      }
+      if (e.key === 'Tab' && sessionDialogRef.current) {
+        const focusables = Array.from(
+          sessionDialogRef.current.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+        if (focusables.length === 0) {
+          e.preventDefault();
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      window.clearTimeout(tid);
+      document.removeEventListener('keydown', onKey);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session !== null]);
+
+  // Derived active session data
+  const activeSigns = useMemo(() => {
+    if (!session) return [];
+    const ids =
+      session.kind === 'lesson'
+        ? session.node.signIds
+        : session.kind === 'review'
+          ? session.signIds
+          : session.pack.signIds;
+    return ids.map((id) => signMap.get(id)).filter((s): s is SignEntry => Boolean(s));
+  }, [session, signMap]);
+
+  const isReviewSession = session?.kind === 'review';
+  const isScenarioSession = session?.kind === 'scenario';
+  const isReceptiveLesson = session?.kind === 'lesson' && session.node.mode === 'receptive';
+
+  const lessonQuizTargets = useMemo(() => {
+    if (!session || activeSigns.length === 0) return [];
+    if (isReviewSession) return activeSigns;
+    if (isScenarioSession) return [];
+    return selectQuizTargets(activeSigns, session.node.mode, session.attemptSeed);
+  }, [session, activeSigns, isReviewSession, isScenarioSession]);
+
+  const isQuizStep = useMemo(() => {
+    if (!session || isScenarioSession) return false;
+    if (isReviewSession || isReceptiveLesson) return true;
+    return stepIdx >= activeSigns.length;
+  }, [session, isScenarioSession, isReviewSession, isReceptiveLesson, stepIdx, activeSigns.length]);
+
+  const activeObserveSign = !isQuizStep ? activeSigns[stepIdx] : undefined;
+
+  const activeQuizTarget: SignEntry | undefined = useMemo(() => {
+    if (!isQuizStep) return undefined;
+    if (inRetryRound) {
+      const retryId = deferredRetryIds[retryQueueIdx];
+      return retryId ? signMap.get(retryId) : undefined;
+    }
+    if (isReviewSession || isReceptiveLesson) {
+      return lessonQuizTargets[stepIdx];
+    }
+    return lessonQuizTargets[0];
+  }, [
+    isQuizStep,
+    inRetryRound,
+    deferredRetryIds,
+    retryQueueIdx,
+    signMap,
+    isReviewSession,
+    isReceptiveLesson,
+    lessonQuizTargets,
+    stepIdx,
+  ]);
+
+  const quizRound = useMemo(() => {
+    if (!activeQuizTarget || !session) return null;
+    const sameTopicPool = SIGN_ENTRIES;
+    return buildQuizRound({
+      target: activeQuizTarget,
+      pool: sameTopicPool,
+      system: signSystem,
+      seed: `${session.attemptSeed}:${stepIdx}:${inRetryRound ? `retry-${retryQueueIdx}` : 'main'}`,
+      optionCount: 4,
+    });
+  }, [activeQuizTarget, session, signSystem, stepIdx, inRetryRound, retryQueueIdx]);
+
+  const speakWord = (sign: SignEntry) => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      setSpeechNotice(copy.common.speechUnavailable);
+      return;
+    }
+    setSpeechNotice(null);
     window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(
-      signSystem === 'thsl' ? sign.wordTh.split(' / ')[0] : sign.wordEn.split(' / ')[0]
-    );
+    const u = new SpeechSynthesisUtterance(getSignPrimaryLabel(sign, signSystem));
     u.lang = signSystem === 'thsl' ? 'th-TH' : 'en-US';
+    u.onerror = () => setSpeechNotice(copy.common.speechUnavailable);
     window.speechSynthesis.speak(u);
   };
 
   const handleCheckQuiz = () => {
-    if (!quizChoice || !quizTarget) return;
-    if (quizChoice === quizTarget.id) {
+    if (!quizRound || !quizChoice) return;
+    const target = quizRound.target;
+    if (quizChoice === target.id) {
       playCorrect();
       setQuizStatus('correct');
+      const outcome = onRecordQuizOutcome({
+        system: signSystem,
+        signId: target.id,
+        correct: true,
+      });
+      if (outcome.blossomAdded) {
+        setSessionBlossomSign(getSignPrimaryLabel(target, signSystem));
+      }
     } else {
       playWrong();
       setQuizStatus('wrong');
       onLoseHeart();
+      onRecordQuizOutcome({
+        system: signSystem,
+        signId: target.id,
+        correct: false,
+      });
+      // Queue deferred retry after other items when multiple quiz items remain
+      if ((isReviewSession || isReceptiveLesson) && lessonQuizTargets.length > 1) {
+        setDeferredRetryIds((prev) =>
+          prev.includes(target.id) ? prev : [...prev, target.id]
+        );
+      }
     }
   };
 
-  const handleNextAfterQuiz = () => {
-    if (!activeLesson) return;
-    if (isReceptiveMode && stepIdx < activeSigns.length - 1) {
-      playTap();
-      setStepIdx((i) => i + 1);
-      setQuizChoice(null);
-      setQuizStatus('idle');
-      return;
-    }
+  const finishActiveSession = () => {
     playWin();
-    onCompleteLesson(activeLesson.id, activeLesson.xp, activeLesson.gems);
+    if (session?.kind === 'lesson') {
+      const firstTime = !completedLessons.includes(session.node.id);
+      setSessionCompletedFirstTime(firstTime);
+      onCompleteLesson(session.node.id, session.node.xp, session.node.gems);
+      onClearResume(signSystem);
+    }
     setFinished(true);
   };
 
-  return (
-    <div className="flex flex-col pb-0">
-      {CURRICULUM_LEVELS.map((lvl) => {
-        const doneCount = lvl.lessons.filter((l) =>
-          completedLessons.includes(l.id)
-        ).length;
-        const totalCount = lvl.lessons.length;
-        const isOpen = expandedLevel === lvl.level;
+  const handleAdvanceAfterQuiz = () => {
+    if (!session) return;
+    playTap();
+    setQuizChoice(null);
+    setQuizStatus('idle');
 
-        return (
-          <section
-            key={lvl.level}
-            ref={(el) => {
-              levelSectionRefs.current[lvl.level] = el;
-            }}
-            className="w-full scroll-mt-[56px]"
-          >
-            {/* Full-Bleed Edge-to-Edge Level Banner (LV 1 – LV 6) */}
+    if (inRetryRound) {
+      if (retryQueueIdx < deferredRetryIds.length - 1) {
+        setRetryQueueIdx((i) => i + 1);
+      } else {
+        finishActiveSession();
+      }
+      return;
+    }
+
+    if ((isReviewSession || isReceptiveLesson) && stepIdx < lessonQuizTargets.length - 1) {
+      setStepIdx((i) => i + 1);
+      return;
+    }
+
+    if (deferredRetryIds.length > 0) {
+      setInRetryRound(true);
+      setRetryQueueIdx(0);
+      return;
+    }
+
+    finishActiveSession();
+  };
+
+  // Current inspector lesson data
+  const inspectorData = useMemo(() => {
+    for (const lvl of CURRICULUM_LEVELS) {
+      const found = lvl.lessons.find((l) => l.id === selectedInspectorLessonId);
+      if (found) return { level: lvl, lesson: found };
+    }
+    return { level: heroLevel, lesson: heroLesson };
+  }, [selectedInspectorLessonId, heroLevel, heroLesson]);
+
+  const doneMinutes = Math.floor(todayStudySeconds / 60);
+  const goalRatio = Math.min(100, Math.round((todayStudySeconds / (dailyGoalMinutes * 60)) * 100));
+
+  // Build flat lesson list with previous-lesson lock check
+  const allLessonsFlat = useMemo(() => {
+    const rows: {
+      level: CurriculumLevel;
+      lesson: SubLessonNode;
+      prevLesson: SubLessonNode | null;
+      completed: boolean;
+      recommendedNext: boolean;
+    }[] = [];
+    let prev: SubLessonNode | null = null;
+    for (const lvl of CURRICULUM_LEVELS) {
+      for (const lesson of lvl.lessons) {
+        rows.push({
+          level: lvl,
+          lesson,
+          prevLesson: prev,
+          completed: completedLessons.includes(lesson.id),
+          recommendedNext: lesson.id === latestTarget.lesson.id,
+        });
+        prev = lesson;
+      }
+    }
+    return rows;
+  }, [completedLessons, latestTarget.lesson.id]);
+
+  // Active Immersive Session Screen
+  if (session) {
+    const totalStepsCount = isScenarioSession
+      ? activeSigns.length
+      : isReviewSession || isReceptiveLesson
+        ? lessonQuizTargets.length + (inRetryRound ? deferredRetryIds.length : 0)
+        : activeSigns.length + 1;
+    const completedSteps = finished
+      ? totalStepsCount
+      : inRetryRound
+        ? lessonQuizTargets.length + retryQueueIdx + 1
+        : stepIdx + 1;
+    const progressPct = Math.min(100, Math.round((completedSteps / Math.max(1, totalStepsCount)) * 100));
+
+    const activeSubjectSign = activeObserveSign ?? activeQuizTarget ?? activeSigns[0];
+    const activeSaved = activeSubjectSign
+      ? companion.saved.includes(makeSignKey(signSystem, activeSubjectSign.id))
+      : false;
+
+    return (
+      <div
+        ref={sessionDialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={
+          session.kind === 'lesson'
+            ? lessonTitleFor(session.node)
+            : session.kind === 'review'
+              ? copy.learn.reviewDue(session.signIds.length)
+              : uiLanguage === 'en'
+                ? session.pack.titleEn
+                : session.pack.titleTh
+        }
+        className="fixed inset-0 z-50 ks-shell-height flex flex-col bg-ks-canvas text-ks-ink"
+      >
+        <div className="mx-auto flex h-full w-full max-w-3xl flex-col px-4 pt-3 pb-[calc(16px+env(safe-area-inset-bottom,0px))] md600:px-6">
+          {/* Session Top Bar */}
+          <div className="flex shrink-0 items-center gap-3">
             <button
+              ref={sessionCloseRef}
               type="button"
-              onClick={() => handleToggleLevel(lvl.level)}
-              className={`flex w-full items-center justify-between gap-2 px-5 py-4 text-left transition active:brightness-95 ${lvl.bannerStyle} ${
-                !isOpen && lvl.level === CURRICULUM_LEVELS[CURRICULUM_LEVELS.length - 1].level
-                  ? 'pb-24'
-                  : ''
-              }`}
+              onClick={closeSession}
+              aria-label={copy.common.close}
+              className="ks-focus-ring flex h-12 w-12 shrink-0 items-center justify-center rounded-control border-2 border-ks-border bg-ks-surface text-ks-ink"
             >
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <span className="rounded-full bg-black/15 px-2.5 py-0.5 text-[11px] font-black">
-                    LV {lvl.level}
-                  </span>
-                  {signSystem === 'isl' && (
-                    <span className="rounded-full bg-black/20 px-2 py-0.5 text-[10px] font-black tracking-wide">
-                      🌐 ISL
-                    </span>
-                  )}
-                  <span className="rounded-full bg-white/85 px-2 py-0.5 text-[11px] font-black text-[#2C3424]">
-                    {doneCount}/{totalCount}
-                  </span>
-                </div>
-                <h2 className="mt-1 truncate text-base font-black">
-                  {signSystem === 'thsl'
-                    ? lvl.title
-                    : LEVEL_TITLES_EN[lvl.level] ?? lvl.title}
-                </h2>
-              </div>
-
-              <div className="flex shrink-0 items-center gap-1.5">
-                <FrogSticker name={lvl.bannerSticker} size={46} />
-                {isOpen ? (
-                  <ChevronUp className="h-5 w-5 opacity-80" />
-                ) : (
-                  <ChevronDown className="h-5 w-5 opacity-80" />
-                )}
-              </div>
+              <X className="h-5 w-5" aria-hidden="true" />
             </button>
 
-            {/* Full-Bleed Edge-to-Edge Adventure Biome Map World */}
-            {isOpen && (
+            <div
+              role="progressbar"
+              aria-valuenow={progressPct}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label={uiLanguage === 'en' ? 'Lesson progress' : 'ความคืบหน้าบทเรียน'}
+              className="h-3 flex-1 overflow-hidden rounded-full bg-ks-border"
+            >
               <div
-                className={`relative w-full overflow-hidden px-3 pt-7 ${
-                  lvl.level === CURRICULUM_LEVELS[CURRICULUM_LEVELS.length - 1].level
-                    ? 'pb-28'
-                    : 'pb-7'
-                }`}
-                style={{
-                  backgroundImage: `url(${lvl.mapImage})`,
-                  backgroundSize: 'cover',
-                  backgroundPosition: 'center',
-                }}
+                className="h-full rounded-full bg-ks-primary-depth transition-[width] duration-200"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+
+            {!isScenarioSession && (
+              <div
+                className="flex min-h-[44px] items-center gap-1.5 rounded-control border border-ks-border bg-ks-surface px-3 text-sm font-bold text-ks-correction-ink tabular-nums"
+                aria-label={uiLanguage === 'en' ? `${hearts} hearts remaining` : `หัวใจคงเหลือ ${hearts}`}
               >
-                {/* Decorative Sidekick Frog Stickers beside the path */}
-                <div className="pointer-events-none absolute top-14 left-3 z-10 drop-shadow-md">
-                  <FrogSticker
-                    name={lvl.sideStickerLeft}
-                    size={58}
-                    className="animate-frog-bounce"
-                  />
-                </div>
-                <div className="pointer-events-none absolute right-3 bottom-24 z-10 drop-shadow-md">
-                  <FrogSticker
-                    name={lvl.sideStickerRight}
-                    size={58}
-                    className="animate-frog-bounce"
-                  />
-                </div>
-
-                {/* Winding S-Curve Sub-Lessons with Theme-Matched Connecting Path */}
-                <div className="relative z-10 flex flex-col items-center gap-6">
-                  <svg
-                    viewBox={`0 0 220 ${(lvl.lessons.length + 1) * 134}`}
-                    preserveAspectRatio="none"
-                    className="pointer-events-none absolute top-0 left-1/2 h-full w-[220px] -translate-x-1/2"
-                    fill="none"
-                    aria-hidden="true"
-                  >
-                    {lvl.lessons.map((node, idx) => {
-                      const getX = (offset: string) => {
-                        if (offset.includes('-translate-x-10')) return 70;
-                        if (offset.includes('-translate-x-8')) return 78;
-                        if (offset.includes('translate-x-10')) return 150;
-                        if (offset.includes('translate-x-8')) return 142;
-                        return 110;
-                      };
-                      const nextOffset = lvl.lessons[idx + 1]?.offsetClass ?? 'translate-x-0';
-                      const x1 = getX(node.offsetClass);
-                      const y1 = idx * 134 + 54;
-                      const x2 = getX(nextOffset);
-                      const y2 = (idx + 1) * 134 + 54;
-                      const midY = (y1 + y2) / 2;
-                      const segmentDone = completedLessons.includes(node.id);
-
-                      return (
-                        <path
-                          key={node.id}
-                          d={`M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`}
-                          stroke={segmentDone ? '#FACC15' : lvl.pathColor}
-                          strokeWidth="8"
-                          strokeLinecap="round"
-                          strokeDasharray={segmentDone ? undefined : '10 10'}
-                        />
-                      );
-                    })}
-                  </svg>
-
-                  {lvl.lessons.map((node) => {
-                    const isDone = completedLessons.includes(node.id);
-                    const isLatest = node.id === latestTarget.lessonId;
-                    return (
-                      <div
-                        key={node.id}
-                        ref={isLatest ? latestNodeRef : undefined}
-                        className={`relative z-10 flex flex-col items-center ${node.offsetClass}`}
-                      >
-                        {isLatest && !isDone && (
-                          <div className="mb-2 animate-bounce rounded-full border-2 border-[#E4ECD8] bg-white px-3 py-0.5 text-xs font-black text-[#4F781E] shadow-md">
-                            {signSystem === 'thsl'
-                              ? completedLessons.length > 0
-                                ? 'เล่นต่อเลย!'
-                                : 'เริ่มเลย!'
-                              : completedLessons.length > 0
-                                ? 'Continue!'
-                                : 'Start!'}
-                          </div>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={() => startLesson(node)}
-                          title={
-                            signSystem === 'thsl'
-                              ? node.title
-                              : LESSON_TITLES_EN[node.id] ?? node.title
-                          }
-                          className={`flex h-20 w-20 items-center justify-center rounded-full border-2 border-white/85 p-2.5 shadow-lg transition active:translate-y-1 ${
-                            isDone
-                              ? 'bg-[#FACC15] border-b-[6px] border-b-[#CA8A04]'
-                              : `${lvl.nodeStyle} ${isLatest ? 'ring-[6px] ring-white/80' : ''}`
-                          }`}
-                        >
-                          {isDone ? (
-                            <Check className="h-9 w-9 stroke-[3.5] text-[#78350F]" />
-                          ) : (
-                            <FrogSticker name={node.sticker} size={50} alt={node.title} />
-                          )}
-                        </button>
-
-                        <span className="mt-1.5 max-w-[190px] rounded-full bg-white/95 px-3 py-0.5 text-center text-xs font-black text-[#2C3424] shadow-sm">
-                          {signSystem === 'thsl'
-                            ? node.title
-                            : LESSON_TITLES_EN[node.id] ?? node.title}
-                        </span>
-                      </div>
-                    );
-                  })}
-
-                  {/* End-of-Level Golden Treasure Chest (matches Image 2!) */}
-                  {(() => {
-                    const allDone = doneCount === totalCount;
-                    const chestClaimed = claimedChests.includes(lvl.level);
-                    return (
-                      <div className="relative z-10 flex flex-col items-center pt-1">
-                        <button
-                          type="button"
-                          disabled={!allDone || chestClaimed}
-                          onClick={() => {
-                            playWin();
-                            onClaimChest(lvl.level, lvl.chestGems);
-                          }}
-                          className={`flex h-16 w-20 items-center justify-center rounded-2xl border-2 border-white/90 text-3xl shadow-lg transition ${
-                            chestClaimed
-                              ? 'bg-[#E5ECD9] opacity-80'
-                              : allDone
-                                ? 'duo-btn-yellow animate-bounce'
-                                : 'bg-[#FDE8A6]/85 opacity-85'
-                          }`}
-                          title={
-                            chestClaimed
-                              ? 'รับหีบสมบัติแล้ว'
-                              : allDone
-                                ? `เปิดหีบรับ 💎 +${lvl.chestGems}`
-                                : 'ผ่านทุกด่านใน LV นี้เพื่อเปิดหีบ'
-                          }
-                        >
-                          {chestClaimed ? '✅' : '🎁'}
-                        </button>
-                        <span className="mt-1 rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-black text-[#78350F] shadow-sm">
-                          {chestClaimed ? 'เปิดแล้ว' : `💎 +${lvl.chestGems}`}
-                        </span>
-                      </div>
-                    );
-                  })()}
-                </div>
+                <Heart className="h-4 w-4 fill-ks-correction text-ks-correction-ink" aria-hidden="true" />
+                <span>{hearts}</span>
               </div>
             )}
-          </section>
-        );
-      })}
+          </div>
 
-      {/* FULLSCREEN LESSON / RECEPTIVE PRACTICE MODAL */}
-      {activeLesson && (
-        <div
-          className={`${
-            isSimulator ? 'absolute inset-0' : 'fixed inset-0 h-[100dvh]'
-          } z-50 flex flex-col bg-[#FFFDF8]`}
-        >
-          <div className="mx-auto flex h-full w-full max-w-2xl flex-col">
-            <div className="flex items-center gap-3 px-4 pt-2 pb-1.5">
-              <button
-                type="button"
-                onClick={() => setActiveLesson(null)}
-                className="flex h-9 w-9 items-center justify-center rounded-2xl bg-[#F2F6EC] text-[#5B674E]"
-                aria-label="ปิด"
-              >
-                <X className="h-5 w-5" />
-              </button>
-
-              <div className="h-3.5 flex-1 overflow-hidden rounded-full bg-[#E8EFE0]">
-                <div
-                  className="h-full rounded-full bg-[#95C459] transition-all duration-300"
-                  style={{
-                    width: `${
-                      finished
-                        ? 100
-                        : Math.round(
-                            ((stepIdx + 1) /
-                              (isReceptiveMode ? activeSigns.length : activeSigns.length + 1)) *
-                              100
-                          )
-                    }%`,
-                  }}
+          {/* Session Body */}
+          <div ref={sessionBody} className="mt-4 min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4">
+            {finished ? (
+              <div className="ks-pane-enter flex flex-col items-center rounded-panel border-2 border-ks-border bg-ks-surface p-6 text-center">
+                <FrogSticker
+                  name={sessionBlossomSign ? 'heart-beam' : 'hero'}
+                  size={120}
+                  preferStatic={false}
+                  reducedMotion={reducedMotion}
+                  className="ks-hop-reward"
                 />
-              </div>
 
-              <div className="flex items-center gap-1 font-extrabold text-[#E06B74]">
-                <Heart className="h-5 w-5 fill-[#F5A7AC] text-[#E06B74]" />
-                <span className="text-sm">{hearts}</span>
-              </div>
-            </div>
+                <h1 className="mt-3 text-2xl font-bold text-ks-ink">
+                  {session.kind === 'review'
+                    ? uiLanguage === 'en'
+                      ? 'Review complete'
+                      : 'ทบทวนคำศัพท์เสร็จแล้ว'
+                    : session.kind === 'scenario'
+                      ? uiLanguage === 'en'
+                        ? 'Scenario practice complete'
+                        : 'ฝึกตามสถานการณ์เรียบร้อย'
+                      : uiLanguage === 'en'
+                        ? 'Lesson complete'
+                        : 'จบบทเรียนแล้ว'}
+                </h1>
 
-            <div className="no-scrollbar flex flex-1 flex-col justify-between overflow-y-auto px-5 py-2">
-              {finished ? (
-                <div className="my-auto flex flex-col items-center text-center">
-                  <FrogSticker name="hero" size={135} className="animate-frog-bounce" />
-                  <h3 className="mt-4 text-2xl font-black text-[#6E9938]">
-                    ผ่านแล้ว 🎉
-                  </h3>
-                  <p className="mt-1 text-xs font-bold text-[#6E7C60]">
-                    {activeLesson.title}
-                  </p>
+                {sessionBlossomSign && (
+                  <div className="mt-3 flex items-center gap-2 rounded-control border-2 border-ks-primary-depth bg-ks-primary-soft px-4 py-2.5 text-sm font-bold text-ks-ink">
+                    <Flower2 className="h-5 w-5 text-ks-correction-ink" aria-hidden="true" />
+                    <span>
+                      {uiLanguage === 'en'
+                        ? `A lotus blossom opened for "${sessionBlossomSign}" at Kero's pond.`
+                        : `ดอกบัวคำว่า "${sessionBlossomSign}" บานที่สระของเคโระแล้ว`}
+                    </span>
+                  </div>
+                )}
 
-                  <div className="mt-5 grid w-full grid-cols-2 gap-3">
-                    <div className="rounded-3xl bg-[#FFF8DC] p-4 text-xl font-black text-[#7A5608]">
-                      ⚡ +{activeLesson.xp}
+                {session.kind === 'lesson' && (
+                  <div className="mt-4 grid w-full max-w-sm grid-cols-2 gap-3">
+                    <div className="rounded-panel border border-ks-border bg-ks-reward-soft p-3 text-base font-bold text-ks-reward-ink tabular-nums">
+                      {sessionCompletedFirstTime ? `+${session.node.xp} XP` : uiLanguage === 'en' ? 'Reviewed' : 'ทบทวนซ้ำ'}
                     </div>
-                    <div className="rounded-3xl bg-[#FCE8E7] p-4 text-xl font-black text-[#7D2830]">
-                      💎 +{activeLesson.gems}
+                    <div className="rounded-panel border border-ks-border bg-ks-correction-soft p-3 text-base font-bold text-ks-correction-ink tabular-nums">
+                      {sessionCompletedFirstTime
+                        ? `+${session.node.gems} ${copy.common.gemsUnit}`
+                        : `+0 ${copy.common.gemsUnit}`}
                     </div>
                   </div>
+                )}
 
-                  <div className="mt-6 flex w-full flex-col gap-2.5">
-                    <button
-                      type="button"
+                <div className="mt-6 flex w-full max-w-sm flex-col gap-2.5">
+                  {sessionBlossomSign && onOpenPond && (
+                    <ActionButton
+                      variant="reward"
+                      fullWidth
                       onClick={() => {
-                        const firstId = activeSigns[0]?.id ?? 'hello';
-                        setActiveLesson(null);
-                        onGoToCamera(firstId);
+                        closeSession();
+                        onOpenPond();
                       }}
-                      className="duo-btn-pink flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-base font-black"
                     >
-                      <Camera className="h-5 w-5" />
-                      <span>โต้ตอบผ่านกล้อง AI</span>
+                      <Flower2 className="h-4 w-4" aria-hidden="true" />
+                      <span>{uiLanguage === 'en' ? "See blossom at Kero's pond" : 'ไปดูดอกบัวที่สระเคโระ'}</span>
+                    </ActionButton>
+                  )}
+
+                  {activeSigns[0] && (
+                    <ActionButton
+                      variant="secondary"
+                      fullWidth
+                      onClick={() => {
+                        const id = activeSigns[0].id;
+                        closeSession();
+                        onGoToPractice({
+                          system: signSystem,
+                          signId: id,
+                          source: 'lesson',
+                          speed: slowMode ? 0.5 : 1,
+                          returnTarget: 'learn',
+                        });
+                      }}
+                    >
+                      <Camera className="h-4 w-4" aria-hidden="true" />
+                      <span>{copy.learn.practiceInMirror}</span>
+                    </ActionButton>
+                  )}
+
+                  <ActionButton variant="primary" fullWidth onClick={closeSession}>
+                    {uiLanguage === 'en' ? 'Back to map' : 'กลับไปหน้าบทเรียน'}
+                  </ActionButton>
+                </div>
+              </div>
+            ) : isQuizStep && quizRound ? (
+              <div className="ks-pane-enter space-y-4 rounded-panel border-2 border-ks-border bg-ks-surface p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="text-xs font-bold text-ks-ink-secondary">
+                      {inRetryRound
+                        ? uiLanguage === 'en'
+                          ? 'Retry missed sign'
+                          : 'ลองทวนคำที่พลาดอีกครั้ง'
+                        : isReviewSession
+                          ? uiLanguage === 'en'
+                            ? 'Due review'
+                            : 'ทบทวนตามกำหนด'
+                          : uiLanguage === 'en'
+                            ? 'Recognition check'
+                            : 'แบบทดสอบสังเกตท่า'}
+                    </span>
+                    <h1 className="text-xl font-bold text-ks-ink">
+                      {uiLanguage === 'en'
+                        ? 'Which meaning matches this sign?'
+                        : 'ท่านี้ตรงกับความหมายใด'}
+                    </h1>
+                  </div>
+
+                  <button
+                    type="button"
+                    aria-pressed={activeSaved}
+                    onClick={() => {
+                      playTap();
+                      onToggleSaveSign(signSystem, quizRound.target.id);
+                    }}
+                    className={`ks-focus-ring inline-flex min-h-[44px] items-center gap-1.5 rounded-control border-2 px-3 py-1.5 text-sm font-bold ${
+                      activeSaved
+                        ? 'border-ks-primary-depth bg-ks-primary-soft text-ks-ink'
+                        : 'border-ks-border bg-white text-ks-ink-secondary'
+                    }`}
+                  >
+                    <Bookmark className={`h-4 w-4 ${activeSaved ? 'fill-current' : ''}`} aria-hidden="true" />
+                    <span>{activeSaved ? copy.dictionary.savedWord : copy.dictionary.saveWord}</span>
+                  </button>
+                </div>
+
+                <SignStage
+                  sign={quizRound.target}
+                  system={signSystem}
+                  uiLanguage={uiLanguage}
+                  speed={slowMode ? 0.5 : 1}
+                  onSpeedChange={(spd) => setSlowMode(spd === 0.5)}
+                  reducedMotion={reducedMotion}
+                  autoPlay={!reducedMotion}
+                  hideSpoiler
+                  onVideoError={setQuizVideoFailed}
+                  replayToken={replayToken}
+                />
+
+                {quizRound.mode === 'self-review' ? (
+                  <div className="space-y-3 rounded-panel border-2 border-ks-border bg-ks-reward-soft p-4">
+                    <h2 className="text-base font-bold text-ks-reward-ink">{copy.learn.selfReviewTitle}</h2>
+                    <p className="text-sm text-ks-reward-ink">{copy.learn.selfReviewDesc}</p>
+                    <div className="text-lg font-bold text-ks-ink">
+                      {getSignPrimaryLabel(quizRound.target, signSystem)}
+                    </div>
+                    <ActionButton variant="primary" fullWidth onClick={handleAdvanceAfterQuiz}>
+                      {copy.learn.nextStep}
+                    </ActionButton>
+                  </div>
+                ) : (
+                  <ChoiceGroup
+                    options={quizRound.options}
+                    system={signSystem}
+                    uiLanguage={uiLanguage}
+                    selectedId={quizChoice}
+                    status={quizStatus}
+                    onSelect={(id) => {
+                      playTap();
+                      setQuizChoice(id);
+                      if (quizStatus === 'wrong') setQuizStatus('idle');
+                    }}
+                    onSubmit={handleCheckQuiz}
+                    submitLabel={copy.learn.checkAnswer}
+                  />
+                )}
+
+                <div ref={feedback} aria-live="polite">
+                  {quizStatus === 'wrong' && (
+                    <div className="ks-retry-reveal space-y-3 rounded-panel border-2 border-ks-correction-depth bg-ks-correction-soft p-4 text-ks-correction-ink">
+                      <p className="text-base font-bold">
+                        {uiLanguage === 'en'
+                          ? 'Not quite — check the handshape and movement clue below.'
+                          : 'ยังไม่ตรง ลองสังเกตรูปมือและการเคลื่อนไหวอีกครั้ง'}
+                      </p>
+                      <p className="text-sm font-medium">
+                        {quizRound.clueLines[0]?.value} · {quizRound.clueLines[2]?.value}
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <ActionButton
+                          variant="correction"
+                          fullWidth
+                          onClick={() => {
+                            if (quizRound.media.hasVideo && !quizVideoFailed) {
+                              setSlowMode(true);
+                              setReplayToken((n) => n + 1);
+                            }
+                            if (sessionBody.current) sessionBody.current.scrollTop = 0;
+                            setQuizChoice(null);
+                            setQuizStatus('idle');
+                          }}
+                        >
+                          <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                          <span>{quizRound.media.hasVideo && !quizVideoFailed
+                            ? copy.learn.watchSlowAgain
+                            : uiLanguage === 'en' ? 'Review clues' : 'ดูคำใบ้อีกครั้ง'}</span>
+                        </ActionButton>
+                      </div>
+                    </div>
+                  )}
+
+                  {quizStatus === 'correct' && (
+                    <div className="ks-retry-reveal space-y-3 rounded-panel border-2 border-ks-primary-depth bg-ks-primary-soft p-4 text-ks-ink">
+                      <div className="flex items-center gap-2 text-base font-bold">
+                        <CheckCircle2 className="h-5 w-5 text-ks-primary-depth" aria-hidden="true" />
+                        <span>
+                          {uiLanguage === 'en'
+                            ? `Correct — ${getSignPrimaryLabel(quizRound.target, signSystem)}`
+                            : `ถูกต้อง — ${getSignPrimaryLabel(quizRound.target, signSystem)}`}
+                        </span>
+                      </div>
+                      {sessionBlossomSign && (
+                        <p className="text-sm font-bold text-ks-ink-secondary">
+                          {uiLanguage === 'en'
+                            ? 'Blossom unlocked at Kero’s pond!'
+                            : 'ปลดล็อกดอกบัวใหม่ที่สระเคโระแล้ว'}
+                        </p>
+                      )}
+                      <ActionButton variant="primary" fullWidth onClick={handleAdvanceAfterQuiz}>
+                        {!inRetryRound &&
+                        (isReviewSession || isReceptiveLesson) &&
+                        stepIdx < lessonQuizTargets.length - 1
+                          ? copy.learn.nextStep
+                          : deferredRetryIds.length > 0 && !inRetryRound
+                            ? uiLanguage === 'en'
+                              ? 'Review missed item'
+                              : 'ทวนคำที่พลาด'
+                            : inRetryRound && retryQueueIdx < deferredRetryIds.length - 1
+                              ? copy.learn.nextStep
+                              : copy.learn.finishLesson}
+                      </ActionButton>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : activeObserveSign ? (
+              <div className="ks-pane-enter space-y-4 rounded-panel border-2 border-ks-border bg-ks-surface p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="text-xs font-bold text-ks-ink-secondary">
+                      {isScenarioSession
+                        ? `${uiLanguage === 'en' ? session.pack.titleEn : session.pack.titleTh} · ${stepIdx + 1}/${activeSigns.length}`
+                        : session.kind === 'lesson'
+                          ? `${lessonTitleFor(session.node)} · ${stepIdx + 1}/${activeSigns.length}`
+                          : ''}
+                    </span>
+                    <h1 className="text-2xl font-bold text-ks-ink">
+                      {getSignPrimaryLabel(activeObserveSign, signSystem)}
+                    </h1>
+                    <p className="text-sm font-medium text-ks-ink-secondary">
+                      {getSignSecondaryLabel(activeObserveSign, signSystem)} · {activeObserveSign.phoneticTh}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => speakWord(activeObserveSign)}
+                      aria-label={copy.common.speak}
+                      className="ks-focus-ring flex h-12 w-12 items-center justify-center rounded-control border-2 border-ks-border bg-ks-correction-soft text-ks-correction-ink"
+                    >
+                      <Volume2 className="h-5 w-5" aria-hidden="true" />
                     </button>
                     <button
                       type="button"
-                      onClick={() => setActiveLesson(null)}
-                      className="duo-btn-green w-full rounded-2xl py-3.5 text-base font-black"
+                      aria-pressed={activeSaved}
+                      onClick={() => {
+                        playTap();
+                        onToggleSaveSign(signSystem, activeObserveSign.id);
+                      }}
+                      className={`ks-focus-ring inline-flex min-h-[48px] items-center gap-1.5 rounded-control border-2 px-3 text-sm font-bold ${
+                        activeSaved
+                          ? 'border-ks-primary-depth bg-ks-primary-soft text-ks-ink'
+                          : 'border-ks-border bg-white text-ks-ink-secondary'
+                      }`}
                     >
-                      ต่อไป
+                      <Bookmark className={`h-4 w-4 ${activeSaved ? 'fill-current' : ''}`} aria-hidden="true" />
+                      <span>{activeSaved ? copy.dictionary.savedWord : copy.dictionary.saveWord}</span>
                     </button>
                   </div>
                 </div>
-              ) : isQuizStep && quizTarget ? (
-                <div className="flex flex-1 flex-col justify-between gap-4">
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-lg font-black text-[#2C3424]">
-                        {isReceptiveMode ? '👀 ดูท่าแล้วแปลเป็นไทย' : '⚡ ท่านี้คือคำไหน?'}
-                      </h3>
-                      {quizTarget.thsl.videoUrl && (
-                        <button
-                          type="button"
-                          onClick={() => setSlowMode((s) => !s)}
-                          className={`rounded-xl px-2.5 py-1 text-xs font-black ${
-                            slowMode
-                              ? 'bg-[#FDE8A6] text-[#6B4C08]'
-                              : 'bg-[#F0F5E8] text-[#566349]'
-                          }`}
-                        >
-                          🐢 {slowMode ? '0.5x' : '1x'}
-                        </button>
-                      )}
-                    </div>
 
-                    {/* ALWAYS show visual prompt (Real Sign Video or Animated Gesture Card — no text hint spoiler) */}
-                    {quizTarget.thsl.videoUrl ? (
-                      <div className="mt-2.5 flex justify-center">
-                        <div className="aspect-square w-full max-w-[230px] overflow-hidden rounded-3xl border-2 border-[#DCE6CE] bg-[#8E938F] shadow-sm">
-                          <video
-                            ref={videoRef}
-                            key={quizTarget.thsl.videoUrl}
-                            src={quizTarget.thsl.videoUrl}
-                            autoPlay
-                            loop
-                            muted
-                            playsInline
-                            className="h-full w-full object-cover object-top"
-                          />
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="duo-card mt-2.5 flex flex-col items-center rounded-3xl bg-[#FFFDF7] p-4 text-center">
-                        <div className="flex h-24 w-24 items-center justify-center rounded-3xl bg-[#EEF6E3]">
-                          <FrogSticker
-                            name={quizTarget.sticker}
-                            size={76}
-                            className="animate-frog-bounce"
-                          />
-                        </div>
-                        <p className="mt-2.5 text-xs font-extrabold text-[#4E5E3E]">
-                          ✋{' '}
-                          {signSystem === 'thsl'
-                            ? quizTarget.thsl.handshape
-                            : quizTarget.isl.handshape}
-                        </p>
-                      </div>
-                    )}
-
-                    <div className="mt-4 grid grid-cols-2 gap-2.5">
-                      {quizOptions.map((opt) => {
-                        const selected = quizChoice === opt.id;
-                        const isWrongSelected = selected && quizStatus === 'wrong';
-                        const isCorrectSelected = selected && quizStatus === 'correct';
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => {
-                              playTap();
-                              setQuizChoice(opt.id);
-                              setQuizStatus('idle');
-                            }}
-                            className={`flex min-h-[68px] items-center justify-center rounded-2xl border-2 px-3 py-4 text-center transition active:scale-95 ${
-                              isWrongSelected
-                                ? 'border-[#E0525E] bg-[#FCE8E7] text-[#9E2430]'
-                                : isCorrectSelected
-                                  ? 'border-[#659E2F] bg-[#E8F6D5] text-[#355A12]'
-                                  : selected
-                                    ? 'border-[#95C459] bg-[#F1F9E4] text-[#2C3424]'
-                                    : 'border-[#E4ECD8] bg-white text-[#2C3424]'
-                            }`}
-                          >
-                            <span className="text-base font-black">
-                              {isWrongSelected ? '✕ ' : isCorrectSelected ? '✓ ' : ''}
-                              {signSystem === 'thsl'
-                                ? opt.wordTh.split(' / ')[0]
-                                : opt.wordEn.split(' / ')[0]}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
+                {speechNotice && (
+                  <div className="rounded-control border border-ks-border bg-ks-reward-soft px-3 py-2 text-xs font-bold text-ks-reward-ink">
+                    {speechNotice}
                   </div>
+                )}
 
-                  <div>
-                    {quizStatus === 'correct' ? (
-                      <div className="rounded-3xl bg-[#ECF7DC] p-4">
-                        <div className="flex items-center gap-2 text-base font-black text-[#4F781E]">
-                          <Star className="h-5 w-5 fill-[#95C459] text-[#6E9938]" />
-                          ถูกต้อง!
+                {isScenarioSession && (
+                  <div className="rounded-control border border-ks-border bg-ks-surface-subtle px-3 py-2 text-xs font-semibold text-ks-ink-secondary">
+                    {copy.learn.scenarioTurnNote}
+                  </div>
+                )}
+
+                <SignStage
+                  sign={activeObserveSign}
+                  system={signSystem}
+                  uiLanguage={uiLanguage}
+                  speed={slowMode ? 0.5 : 1}
+                  onSpeedChange={(spd) => setSlowMode(spd === 0.5)}
+                  reducedMotion={reducedMotion}
+                  autoPlay={!reducedMotion}
+                  replayToken={replayToken}
+                />
+
+                {(() => {
+                  const params = resolveSignMedia(activeObserveSign, signSystem).params;
+                  const tipText =
+                    params.memoryTip || (signSystem === 'isl' ? copy.systems.islReviewNote : '');
+                  return (
+                    <div className="space-y-2.5">
+                      {tipText && (
+                        <div className="rounded-control border border-ks-border bg-ks-reward-soft p-3.5 text-sm font-semibold text-ks-reward-ink">
+                          {tipText}
                         </div>
-                        <button
-                          type="button"
-                          onClick={handleNextAfterQuiz}
-                          className="duo-btn-green mt-3 w-full rounded-2xl py-3.5 text-base font-black"
-                        >
-                          {isReceptiveMode && stepIdx < activeSigns.length - 1
-                            ? 'ข้อถัดไป →'
-                            : 'รับรางวัล'}
-                        </button>
-                      </div>
-                    ) : quizStatus === 'wrong' ? (
-                      <div className="rounded-3xl bg-[#FCE8E7] p-4">
-                        <div className="text-sm font-black text-[#9E3B44]">ลองใหม่อีกที 🐸</div>
-                        <button
-                          type="button"
-                          onClick={() => setQuizStatus('idle')}
-                          className="duo-btn-pink mt-2.5 w-full rounded-2xl py-3 text-sm font-black"
-                        >
-                          ลองใหม่
-                        </button>
-                      </div>
-                    ) : (
+                      )}
+
                       <button
                         type="button"
-                        disabled={!quizChoice}
-                        onClick={handleCheckQuiz}
-                        className="duo-btn-green w-full rounded-2xl py-3.5 text-base font-black disabled:opacity-40"
+                        aria-expanded={showGuidance}
+                        onClick={() => setShowGuidance((v) => !v)}
+                        className="ks-focus-ring flex min-h-[44px] w-full items-center justify-between rounded-control border border-ks-border bg-ks-surface-subtle px-3.5 py-2 text-sm font-bold text-ks-ink"
                       >
-                        ตรวจ
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                currentSign && (
-                  <div className="flex flex-1 flex-col justify-between gap-4">
-                    <div>
-                      <div className="flex items-center justify-between">
-                        <span className="rounded-full bg-[#F2F6EC] px-3 py-1 text-xs font-black text-[#566349]">
-                          {activeLesson.code} • {activeLesson.title}
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setSlowMode((s) => !s)}
-                            className={`rounded-2xl px-2.5 py-1.5 text-xs font-black ${
-                              slowMode
-                                ? 'bg-[#FDE8A6] text-[#6B4C08]'
-                                : 'bg-[#F0F5E8] text-[#566349]'
-                            }`}
-                          >
-                            🐢 {slowMode ? '0.5x' : '1x'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => speakSign(currentSign)}
-                            className="flex h-9 w-9 items-center justify-center rounded-2xl bg-[#FCE8E7] text-[#8F2E37]"
-                          >
-                            <Volume2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="mx-auto mt-3 aspect-square w-full max-w-[270px] overflow-hidden rounded-3xl border-2 border-[#E4ECD8] bg-[#8E938F]">
-                        {signSystem === 'thsl' && currentSign.thsl.videoUrl ? (
-                          <video
-                            ref={videoRef}
-                            key={currentSign.thsl.videoUrl}
-                            src={currentSign.thsl.videoUrl}
-                            controls
-                            autoPlay
-                            loop
-                            muted
-                            playsInline
-                            className="h-full w-full object-cover object-top"
-                          />
+                        <span>{showGuidance ? copy.learn.hideGuide : copy.learn.showGuide}</span>
+                        {showGuidance ? (
+                          <ChevronUp className="h-4 w-4" aria-hidden="true" />
                         ) : (
-                          <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#F4FAE8] to-[#FCE8E7]">
-                            <FrogSticker
-                              name={currentSign.sticker}
-                              size={88}
-                              className="animate-frog-bounce"
-                            />
-                            <Play className="mt-2 h-5 w-5 text-[#95C459]" />
-                          </div>
+                          <ChevronDown className="h-4 w-4" aria-hidden="true" />
                         )}
-                      </div>
-
-                      <div className="mt-4 flex items-center justify-center gap-2">
-                        <FrogSticker name={currentSign.sticker} size={36} />
-                        <h3 className="text-2xl font-black text-[#2C3424]">
-                          {signSystem === 'thsl' ? currentSign.wordTh : currentSign.wordEn}
-                        </h3>
-                      </div>
-
-                      <div className="mt-3 rounded-2xl bg-[#FFF8DC] px-4 py-3 text-center text-xs font-extrabold text-[#6B4C08]">
-                        💡{' '}
-                        {signSystem === 'thsl'
-                          ? currentSign.thsl.memoryTip
-                          : currentSign.isl.memoryTip}
-                      </div>
-                    </div>
-
-                    <div className="flex flex-col gap-2">
-                      {activeLesson.mode === 'dialogue' && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const id = currentSign.id;
-                            setActiveLesson(null);
-                            onGoToCamera(id);
-                          }}
-                          className="duo-btn-pink flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-black"
-                        >
-                          <Camera className="h-4 w-4" />
-                          <span>ลองโต้ตอบผ่านกล้อง</span>
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => setStepIdx((i) => i + 1)}
-                        className="duo-btn-green w-full rounded-2xl py-3.5 text-base font-black"
-                      >
-                        {stepIdx === activeSigns.length - 1 ? 'ควิซ ⚡' : 'ต่อไป →'}
                       </button>
+
+                      {showGuidance && (
+                        <dl className="space-y-1.5 rounded-control border border-ks-border bg-white p-3.5 text-sm text-ks-ink">
+                          <div>
+                            <dt className="inline font-bold">{copy.common.handshape}: </dt>
+                            <dd className="inline">{params.handshape}</dd>
+                          </div>
+                          <div>
+                            <dt className="inline font-bold">{copy.common.location}: </dt>
+                            <dd className="inline">{params.location}</dd>
+                          </div>
+                          <div>
+                            <dt className="inline font-bold">{copy.common.movement}: </dt>
+                            <dd className="inline">{params.movement}</dd>
+                          </div>
+                          <div>
+                            <dt className="inline font-bold">{copy.common.orientation}: </dt>
+                            <dd className="inline">{params.orientation}</dd>
+                          </div>
+                          <div>
+                            <dt className="inline font-bold">{copy.common.expression}: </dt>
+                            <dd className="inline">{params.expression}</dd>
+                          </div>
+                          {params.differenceNote && (
+                            <div className="pt-1 text-xs font-semibold text-ks-ink-secondary">
+                              {params.differenceNote}
+                            </div>
+                          )}
+                        </dl>
+                      )}
                     </div>
-                  </div>
-                )
-              )}
-            </div>
+                  );
+                })()}
+
+                <div className="flex flex-col gap-2.5 pt-1 sm:flex-row">
+                  <ActionButton
+                    variant="secondary"
+                    className="sm:flex-1"
+                    onClick={() => {
+                      const signId = activeObserveSign.id;
+                      if (session.kind === 'lesson') {
+                        onSaveResume(signSystem, session.node.id, signId, stepIdx);
+                      }
+                      closeSession();
+                      onGoToPractice({
+                        system: signSystem,
+                        signId,
+                        source: 'lesson',
+                        speed: slowMode ? 0.5 : 1,
+                        returnTarget: 'learn',
+                      });
+                    }}
+                  >
+                    <Camera className="h-4 w-4" aria-hidden="true" />
+                    <span>{copy.learn.practiceInMirror}</span>
+                  </ActionButton>
+
+                  <ActionButton
+                    variant="primary"
+                    className="sm:flex-1"
+                    onClick={() => {
+                      playTap();
+                      setShowGuidance(false);
+                      if (isScenarioSession && stepIdx >= activeSigns.length - 1) {
+                        finishActiveSession();
+                        return;
+                      }
+                      const nextIdx = stepIdx + 1;
+                      setStepIdx(nextIdx);
+                      if (session.kind === 'lesson' && nextIdx < activeSigns.length) {
+                        onSaveResume(
+                          signSystem,
+                          session.node.id,
+                          activeSigns[nextIdx].id,
+                          nextIdx
+                        );
+                      }
+                    }}
+                  >
+                    {isScenarioSession && stepIdx >= activeSigns.length - 1
+                      ? copy.learn.finishLesson
+                      : stepIdx >= activeSigns.length - 1
+                        ? uiLanguage === 'en'
+                          ? 'Go to quiz'
+                          : 'ไปทำแบบทดสอบ'
+                        : copy.learn.nextStep}
+                  </ActionButton>
+                </div>
+              </div>
+            ) : null}
           </div>
         </div>
+      </div>
+    );
+  }
+
+  // Main Learn Workspace
+  return (
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 pt-4 pb-8 md600:px-6 wide840:px-8">
+      {/* Top Track & Daily Goal Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-panel border-2 border-ks-border bg-ks-surface px-4 py-3">
+        <div
+          role="group"
+          aria-label={copy.systems.switchGroupLabel}
+          className="inline-flex rounded-control border-2 border-ks-border bg-ks-surface-subtle p-1"
+        >
+          <button
+            type="button"
+            aria-pressed={signSystem === 'thsl'}
+            onClick={() => {
+              playTap();
+              onChangeSignSystem('thsl');
+            }}
+            className={`ks-focus-ring min-h-[40px] rounded-[8px] px-3 text-sm font-bold transition-colors ${
+              signSystem === 'thsl'
+                ? 'bg-ks-primary text-ks-primary-ink'
+                : 'text-ks-ink-secondary hover:bg-white/60'
+            }`}
+          >
+            {copy.systems.thslShort}
+          </button>
+          <button
+            type="button"
+            aria-pressed={signSystem === 'isl'}
+            onClick={() => {
+              playTap();
+              onChangeSignSystem('isl');
+            }}
+            className={`ks-focus-ring min-h-[40px] rounded-[8px] px-3 text-sm font-bold transition-colors ${
+              signSystem === 'isl'
+                ? 'bg-ks-primary text-ks-primary-ink'
+                : 'text-ks-ink-secondary hover:bg-white/60'
+            }`}
+          >
+            {copy.systems.islShort}
+          </button>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <div className="text-right">
+            <div className="text-sm font-bold text-ks-ink tabular-nums">
+              {copy.learn.goalLabel(doneMinutes, dailyGoalMinutes)}
+            </div>
+            <div className="mt-1 h-2 w-28 overflow-hidden rounded-full bg-ks-border">
+              <div
+                className="h-full rounded-full bg-ks-primary-depth"
+                style={{ width: `${goalRatio}%` }}
+              />
+            </div>
+          </div>
+          <div className="hidden items-center gap-1 rounded-control border border-ks-border bg-ks-correction-soft px-2.5 py-1.5 text-sm font-bold text-ks-correction-ink tabular-nums sm:flex">
+            <Heart className="h-4 w-4 fill-ks-correction text-ks-correction-ink" aria-hidden="true" />
+            <span>{hearts}</span>
+          </div>
+        </div>
+      </div>
+
+      {signSystem === 'isl' && (
+        <p className="text-sm text-ks-ink-secondary">{copy.systems.islReviewNote}</p>
       )}
+
+      {/* Hero Pond Card: matches Section 03 wireframe */}
+      <section
+        aria-label={uiLanguage === 'en' ? 'Current learning stop' : 'บทเรียนปัจจุบัน'}
+        className="rounded-panel border-2 border-ks-border bg-ks-surface p-4 md600:p-5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-xs font-bold text-ks-ink-secondary">
+              {biomeNameFor(heroLevel.level)} · {uiLanguage === 'en' ? `Unit ${heroLevel.level}` : `บทที่ ${heroLevel.level}`}
+            </p>
+            <h1 className="text-2xl font-bold leading-[2.125rem] text-ks-ink">
+              {lessonTitleFor(heroLesson)}
+            </h1>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              playTap();
+              setViewMode((v) => (v === 'map' ? 'list' : 'map'));
+            }}
+            className="ks-focus-ring inline-flex min-h-[44px] items-center gap-1.5 rounded-control border-2 border-ks-border bg-ks-surface-subtle px-3 py-1.5 text-sm font-bold text-ks-ink hover:bg-ks-border"
+          >
+            {viewMode === 'map' ? (
+              <>
+                <List className="h-4 w-4" aria-hidden="true" />
+                <span>{copy.learn.viewAllLessons}</span>
+              </>
+            ) : (
+              <>
+                <MapIcon className="h-4 w-4" aria-hidden="true" />
+                <span>{copy.learn.viewMapMode}</span>
+              </>
+            )}
+          </button>
+        </div>
+
+        {/* Kero beside compact lily-pad nodes */}
+        <div className="mt-3 flex flex-wrap items-center gap-2 py-1">
+          <FrogMascot pose="happy" size={48} className="hidden shrink-0 min-[370px]:block" decorative />
+          <div className="flex max-w-md flex-1 items-center justify-between gap-1" role="group" aria-label={uiLanguage === 'en' ? 'Unit lessons' : 'ด่านในบทนี้'}>
+            {heroLevel.lessons.map((node, idx) => {
+              const isDone = completedLessons.includes(node.id);
+              const isCurrent = node.id === heroLesson.id;
+              return (
+                <React.Fragment key={node.id}>
+                  <button
+                    type="button"
+                    onClick={(e) => startLesson(node, heroLevel.level, 0, e.currentTarget)}
+                    title={`${node.code} · ${lessonTitleFor(node)}`}
+                    aria-label={`${node.code} ${lessonTitleFor(node)}${isDone ? (uiLanguage === 'en' ? ' (Done)' : ' (ผ่านแล้ว)') : ''}`}
+                    className={`ks-focus-ring flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 text-xs font-bold transition-colors md600:h-12 md600:w-12 ${
+                      isDone
+                        ? 'border-ks-reward-depth bg-ks-reward text-ks-reward-ink'
+                        : isCurrent
+                          ? 'border-ks-primary-depth bg-ks-primary text-ks-primary-ink ring-4 ring-ks-primary-soft'
+                          : 'border-ks-border bg-ks-surface-subtle text-ks-ink-secondary'
+                    }`}
+                  >
+                    {isDone ? <Check className="h-4 w-4 stroke-[3]" aria-hidden="true" /> : node.code}
+                  </button>
+                  {idx < heroLevel.lessons.length - 1 && (
+                    <span className="h-0.5 min-w-[6px] flex-1 bg-ks-border-strong" aria-hidden="true" />
+                  )}
+                </React.Fragment>
+              );
+            })}
+          </div>
+        </div>
+
+        {resumeLessonNode && (
+          <p className="mt-2 text-xs font-bold text-ks-ink-secondary">
+            {uiLanguage === 'en'
+              ? `Saved place: ${lessonTitleFor(resumeLessonNode.lesson)}`
+              : `ค้างไว้ที่: ${lessonTitleFor(resumeLessonNode.lesson)}`}
+          </p>
+        )}
+
+        <div className="mt-4 flex flex-col gap-2.5 sm:flex-row">
+          <ActionButton
+            variant="primary"
+            size="lg"
+            className="sm:flex-1"
+            onClick={(e) =>
+              startLesson(
+                heroLesson,
+                heroLevel.level,
+                resumeLessonNode?.stepIdx ?? 0,
+                e.currentTarget
+              )
+            }
+          >
+            <span className="min-[370px]:hidden">
+              {completedLessons.length > 0 || resumeLessonNode
+                ? (uiLanguage === 'en' ? 'Continue' : 'เรียนต่อ')
+                : (uiLanguage === 'en' ? 'Start lesson' : 'เริ่มเรียน')}
+            </span>
+            <span className="hidden min-[370px]:inline">
+              {completedLessons.length > 0 || resumeLessonNode
+                ? copy.learn.continueLesson(lessonTitleFor(heroLesson))
+                : copy.learn.startLesson(lessonTitleFor(heroLesson))}
+            </span>
+          </ActionButton>
+
+          {dueReviews.length > 0 ? (
+            <ActionButton
+              variant="reward"
+              onClick={(e) => startDueReviewSession(e.currentTarget)}
+            >
+              <span>{copy.learn.reviewDue(dueReviews.length)}</span>
+              <ChevronRight className="h-4 w-4" aria-hidden="true" />
+            </ActionButton>
+          ) : savedInSystem.length > 0 ? (
+            <ActionButton variant="secondary" onClick={onOpenSavedDictionary}>
+              <span>{copy.learn.savedQuickLink}</span>
+              <ChevronRight className="h-4 w-4" aria-hidden="true" />
+            </ActionButton>
+          ) : null}
+        </div>
+      </section>
+
+      {/* Main Split on Tablet (>=840px): Left Map/List + Right Sticky Inspector */}
+      <div className="flex flex-col gap-6 wide840:flex-row wide840:items-start">
+        <div className="min-w-0 flex-1 space-y-5">
+          {viewMode === 'list' ? (
+            <section
+              aria-label={copy.learn.viewAllLessons}
+              className="space-y-2.5 rounded-panel border-2 border-ks-border bg-ks-surface p-4"
+            >
+              <h2 className="text-lg font-bold text-ks-ink">{copy.learn.viewAllLessons}</h2>
+              <div className="divide-y divide-ks-border">
+                {allLessonsFlat.map(({ level, lesson, prevLesson, completed, recommendedNext }) => {
+                  const prevDone = !prevLesson || completedLessons.includes(prevLesson.id);
+                  return (
+                    <div
+                      key={lesson.id}
+                      className="flex flex-wrap items-center justify-between gap-3 py-3"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded-md bg-ks-surface-subtle px-2 py-0.5 text-xs font-bold text-ks-ink-secondary">
+                            LV {level.level} · {lesson.code}
+                          </span>
+                          {completed && (
+                            <span className="inline-flex items-center gap-1 rounded-md bg-ks-primary-soft px-2 py-0.5 text-xs font-bold text-ks-ink">
+                              <Check className="h-3 w-3" aria-hidden="true" />
+                              {uiLanguage === 'en' ? 'Done' : 'ผ่านแล้ว'}
+                            </span>
+                          )}
+                          {!prevDone && !completed && (
+                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-ks-ink-muted">
+                              <Lock className="h-3 w-3" aria-hidden="true" />
+                              {copy.learn.lockedReason(lessonTitleFor(prevLesson!))}
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-1 text-base font-bold text-ks-ink">
+                          {lessonTitleFor(lesson)}
+                        </div>
+                      </div>
+
+                      <ActionButton
+                        variant={recommendedNext ? 'primary' : 'secondary'}
+                        onClick={(e) => startLesson(lesson, level.level, 0, e.currentTarget)}
+                      >
+                        {completed
+                          ? uiLanguage === 'en'
+                            ? 'Practice'
+                            : 'ฝึกซ้ำ'
+                          : uiLanguage === 'en'
+                            ? 'Open'
+                            : 'เรียน'}
+                      </ActionButton>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          ) : (
+            <div className="space-y-4">
+              {CURRICULUM_LEVELS.map((lvl) => {
+                const doneCount = lvl.lessons.filter((l) =>
+                  completedLessons.includes(l.id)
+                ).length;
+                const totalCount = lvl.lessons.length;
+                const isOpen = expandedLevel === lvl.level;
+                const allDone = doneCount === totalCount;
+                const chestClaimed = claimedChests.includes(lvl.level);
+
+                return (
+                  <section
+                    key={lvl.level}
+                    ref={(el) => {
+                      levelRefs.current[lvl.level] = el;
+                    }}
+                    className="overflow-hidden rounded-panel border-2 border-ks-border bg-ks-surface"
+                  >
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      onClick={() => {
+                        playTap();
+                        setExpandedLevel(isOpen ? 0 : lvl.level);
+                      }}
+                      className={`ks-focus-ring flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors ${lvl.bannerStyle}`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded-full bg-black/20 px-2.5 py-0.5 text-xs font-bold tabular-nums">
+                            LV {lvl.level} · {biomeNameFor(lvl.level)}
+                          </span>
+                          <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-[#2C3424] tabular-nums">
+                            {doneCount}/{totalCount}
+                          </span>
+                        </div>
+                        <h2 className="mt-1 text-lg font-bold">{levelTitleFor(lvl)}</h2>
+                      </div>
+                      {isOpen ? (
+                        <ChevronUp className="h-5 w-5 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <ChevronDown className="h-5 w-5 shrink-0" aria-hidden="true" />
+                      )}
+                    </button>
+
+                    {isOpen && (
+                      <div
+                        className="relative overflow-hidden px-4 py-5 md600:py-7"
+                        style={{
+                          backgroundImage: `url(${lvl.mapImage})`,
+                          backgroundSize: 'cover',
+                          backgroundPosition: 'center',
+                        }}
+                      >
+                        <div className="relative z-10 flex flex-col items-center gap-4 md600:gap-5">
+                          {lvl.lessons.map((node) => {
+                            const isDone = completedLessons.includes(node.id);
+                            const isSelected = selectedInspectorLessonId === node.id;
+                            return (
+                              <div
+                                key={node.id}
+                                className={`flex flex-col items-center ${node.offsetClass}`}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    setSelectedInspectorLessonId(node.id);
+                                    startLesson(node, lvl.level, 0, e.currentTarget);
+                                  }}
+                                  className={`ks-focus-ring flex h-16 w-16 items-center justify-center rounded-full border-2 border-white shadow-md transition-transform active:translate-y-0.5 md600:h-20 md600:w-20 ${
+                                    isDone
+                                      ? 'border-b-[5px] border-b-[#B68B1E] bg-[#FFE394] text-[#4A3406]'
+                                      : `${lvl.nodeStyle} ${isSelected ? 'ring-4 ring-white/85' : ''}`
+                                  }`}
+                                  aria-label={lessonTitleFor(node)}
+                                >
+                                  {isDone ? (
+                                    <Check className="h-7 w-7 stroke-[3]" aria-hidden="true" />
+                                  ) : (
+                                    <FrogSticker name={node.sticker} size={42} decorative />
+                                  )}
+                                </button>
+                                <span className="mt-1.5 rounded-full border border-ks-border bg-ks-surface px-3 py-0.5 text-center text-xs font-bold text-ks-ink shadow-sm">
+                                  {lessonTitleFor(node)}
+                                </span>
+                              </div>
+                            );
+                          })}
+
+                          {/* End-of-Level Chest */}
+                          <div className="pt-1 text-center">
+                            <button
+                              type="button"
+                              disabled={!allDone || chestClaimed}
+                              onClick={() => {
+                                playWin();
+                                onClaimChest(lvl.level, lvl.chestGems);
+                              }}
+                              className={`ks-focus-ring min-h-[48px] rounded-control border-2 px-4 py-2 text-sm font-bold shadow-sm tabular-nums ${
+                                chestClaimed
+                                  ? 'border-ks-border bg-ks-surface text-ks-ink-secondary'
+                                  : allDone
+                                    ? 'duo-btn-yellow'
+                                    : 'border-ks-border bg-ks-surface text-ks-ink-muted'
+                              }`}
+                            >
+                              {chestClaimed
+                                ? uiLanguage === 'en'
+                                  ? 'Chest opened'
+                                  : 'เปิดหีบสมบัติแล้ว'
+                                : allDone
+                                  ? uiLanguage === 'en'
+                                    ? `Open chest (+${lvl.chestGems} gems)`
+                                    : `เปิดหีบรับ +${lvl.chestGems} อัญมณี`
+                                  : uiLanguage === 'en'
+                                    ? `Complete LV ${lvl.level} to unlock (+${lvl.chestGems})`
+                                    : `จบ LV ${lvl.level} เพื่อเปิดหีบ (+${lvl.chestGems})`}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </section>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Scenario Packs (separate sign turns, no concatenated gloss claims) */}
+          <section
+            aria-label={copy.learn.scenariosTitle}
+            className="rounded-panel border-2 border-ks-border bg-ks-surface p-4"
+          >
+            <h2 className="text-base font-bold text-ks-ink">{copy.learn.scenariosTitle}</h2>
+            <p className="mt-0.5 text-xs font-medium text-ks-ink-secondary">
+              {copy.learn.scenariosDesc}
+            </p>
+            <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              {SCENARIO_PACKS.map((pack) => (
+                <button
+                  key={pack.id}
+                  type="button"
+                  onClick={(e) => startScenarioSession(pack, e.currentTarget)}
+                  className="ks-focus-ring flex min-h-[56px] items-center justify-between gap-2 rounded-control border-2 border-ks-border bg-ks-surface-subtle px-3.5 py-2.5 text-left hover:bg-ks-primary-soft"
+                >
+                  <div>
+                    <div className="text-sm font-bold text-ks-ink">
+                      {uiLanguage === 'en' ? pack.titleEn : pack.titleTh}
+                    </div>
+                    <div className="text-xs font-semibold text-ks-ink-secondary tabular-nums">
+                      {pack.signIds.length} {uiLanguage === 'en' ? 'turns' : 'ท่าต่อเนื่อง'}
+                    </div>
+                  </div>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-ks-ink-secondary" aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+          </section>
+        </div>
+
+        {/* Wide Tablet Lesson Inspector Panel (>=840px) */}
+        <aside
+          aria-label={uiLanguage === 'en' ? 'Lesson inspector' : 'รายละเอียดบทเรียน'}
+          className="hidden shrink-0 space-y-4 wide840:sticky wide840:top-4 wide840:block wide840:w-[320px]"
+        >
+          <div className="rounded-panel border-2 border-ks-border bg-ks-surface p-4">
+            <span className="text-xs font-bold text-ks-ink-secondary">
+              LV {inspectorData.level.level} · {biomeNameFor(inspectorData.level.level)}
+            </span>
+            <h2 className="mt-0.5 text-lg font-bold text-ks-ink">
+              {lessonTitleFor(inspectorData.lesson)}
+            </h2>
+
+            <ul className="mt-3 space-y-2">
+              {inspectorData.lesson.signIds.map((id) => {
+                const entry = signMap.get(id);
+                if (!entry) return null;
+                const media = resolveSignMedia(entry, signSystem);
+                return (
+                  <li
+                    key={id}
+                    className="flex items-center justify-between gap-2 rounded-control border border-ks-border bg-ks-surface-subtle px-3 py-2 text-sm"
+                  >
+                    <span className="font-bold text-ks-ink">
+                      {getSignPrimaryLabel(entry, signSystem)}
+                    </span>
+                    <span className="text-xs font-semibold text-ks-ink-secondary">
+                      {media.hasVideo
+                        ? uiLanguage === 'en'
+                          ? 'Clip'
+                          : 'มีคลิป'
+                        : uiLanguage === 'en'
+                          ? 'Guide'
+                          : 'คำอธิบาย'}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+
+            <div className="mt-4">
+              <ActionButton
+                variant="primary"
+                fullWidth
+                onClick={(e) =>
+                  startLesson(inspectorData.lesson, inspectorData.level.level, 0, e.currentTarget)
+                }
+              >
+                {copy.learn.startLesson(lessonTitleFor(inspectorData.lesson))}
+              </ActionButton>
+            </div>
+          </div>
+        </aside>
+      </div>
     </div>
   );
 };
