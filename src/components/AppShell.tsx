@@ -2,7 +2,7 @@ import React from 'react';
 import { AlertTriangle, BookOpen, Camera, Home, User } from 'lucide-react';
 import { UiLanguage } from '../types/sign';
 import { getUiCopy } from '../utils/i18n';
-import { FrogMascot } from './FrogMascot';
+import { FrogSticker } from './FrogSticker';
 
 export type AppDestination = 'learn' | 'camera' | 'dictionary' | 'profile';
 
@@ -11,6 +11,7 @@ interface AppShellProps {
   onSelectTab: (tab: AppDestination) => void;
   uiLanguage: UiLanguage;
   immersiveMode?: boolean;
+  reducedMotion?: boolean;
   storageWarning?: boolean;
   statusMessage?: string | null;
   mainRef?: React.RefObject<HTMLElement | null>;
@@ -22,6 +23,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   onSelectTab,
   uiLanguage,
   immersiveMode = false,
+  reducedMotion = false,
   storageWarning = false,
   statusMessage = null,
   mainRef,
@@ -60,7 +62,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         >
           <div className="mb-4 hidden flex-col items-center gap-1 wide840:flex">
             <div className="flex h-12 w-12 items-center justify-center rounded-panel border-2 border-ks-border bg-ks-primary-soft">
-              <FrogMascot mood="happy" size={38} decorative />
+              <FrogSticker name="peace" size={42} reducedMotion={reducedMotion} decorative />
             </div>
             <span className="text-[11px] font-bold tracking-tight text-ks-ink-secondary">
               KeroSign

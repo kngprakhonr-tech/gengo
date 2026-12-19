@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { DuoDictionaryView, DictionaryFilterState } from '../components/DuoDictionaryView';
 import { DuoOnboarding } from '../components/DuoOnboarding';
+import { FrogSticker } from '../components/FrogSticker';
 import { companionStorageKey, createDefaultCompanionState, saveCompanionState } from '../state/companionStore';
 import { toLocalDayKey } from '../utils/calendar';
 import { prepareLetters } from '../utils/prepareLetters';
@@ -234,5 +235,33 @@ describe('post-phase6 bugfixes', () => {
 
     expect(container.textContent).toContain('ปลดล็อกดอกบัวใหม่ที่สระเคโระแล้ว');
     expect(localStorage.getItem(companionStorageKey('guest'))).toContain('thsl:hello');
+  });
+
+  it('defaults FrogSticker to the animated 24-frame GIF when reducedMotion is false', async () => {
+    await act(async () => {
+      root.render(<FrogSticker name="peace" size={48} />);
+    });
+    const img = container.querySelector('img');
+    expect(img).not.toBeNull();
+    expect(img!.getAttribute('src')).toBe('/frogs/peace.gif');
+    expect(container.querySelector('svg')).toBeNull();
+  });
+
+  it('renders static WebP frog artwork (not SVG) when reducedMotion or preferStatic is true', async () => {
+    await act(async () => {
+      root.render(<FrogSticker name="peace" size={48} reducedMotion />);
+    });
+    const img = container.querySelector('img');
+    expect(img).not.toBeNull();
+    expect(img!.getAttribute('src')).toBe('/frogs/static/peace.webp');
+    expect(container.querySelector('svg')).toBeNull();
+
+    await act(async () => {
+      root.render(<FrogSticker name="hero" size={48} preferStatic />);
+    });
+    const img2 = container.querySelector('img');
+    expect(img2).not.toBeNull();
+    expect(img2!.getAttribute('src')).toBe('/frogs/static/hero.webp');
+    expect(container.querySelector('svg')).toBeNull();
   });
 });

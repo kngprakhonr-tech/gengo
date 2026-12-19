@@ -169,7 +169,7 @@ export const DuoAuthModal: React.FC<DuoAuthModalProps> = ({
                       : 'border-ks-border bg-white'
                   }`}
                 >
-                  <FrogSticker name={av} size={34} decorative />
+                  <FrogSticker name={av} size={36} preferStatic decorative />
                 </button>
               );
             })}

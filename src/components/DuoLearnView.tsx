@@ -32,7 +32,6 @@ import { getSignPrimaryLabel, getSignSecondaryLabel, resolveSignMedia } from '..
 import { playCorrect, playTap, playWin, playWrong } from '../utils/soundFx';
 import { ActionButton } from './ActionButton';
 import { ChoiceGroup } from './ChoiceGroup';
-import { FrogMascot } from './FrogMascot';
 import { FrogSticker, FrogStickerName } from './FrogSticker';
 import { SignStage } from './SignStage';
 
@@ -1580,7 +1579,13 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
 
         {/* Kero beside compact lily-pad nodes */}
         <div className="mt-3 flex flex-wrap items-center gap-2 py-1">
-          <FrogMascot pose="happy" size={48} className="hidden shrink-0 min-[370px]:block" decorative />
+          <FrogSticker
+            name="peace"
+            size={52}
+            reducedMotion={reducedMotion}
+            className="hidden shrink-0 min-[370px]:block"
+            decorative
+          />
           <div className="flex max-w-md flex-1 items-center justify-between gap-1" role="group" aria-label={uiLanguage === 'en' ? 'Unit lessons' : 'ด่านในบทนี้'}>
             {heroLevel.lessons.map((node, idx) => {
               const isDone = completedLessons.includes(node.id);
@@ -1799,7 +1804,13 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
                                   {isDone ? (
                                     <Check className="h-7 w-7 stroke-[3]" aria-hidden="true" />
                                   ) : (
-                                    <FrogSticker name={node.sticker} size={42} decorative />
+                                    <FrogSticker
+                                      name={node.sticker}
+                                      size={46}
+                                      preferStatic={!isSelected}
+                                      reducedMotion={reducedMotion}
+                                      decorative
+                                    />
                                   )}
                                 </button>
                                 <span className="mt-1.5 rounded-full border border-ks-border bg-ks-surface px-3 py-0.5 text-center text-xs font-bold text-ks-ink shadow-sm">

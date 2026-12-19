@@ -7,7 +7,8 @@ import { getUiCopy } from '../utils/i18n';
 import { getSignPrimaryLabel } from '../utils/signMedia';
 import { playTap } from '../utils/soundFx';
 import { ActionButton } from './ActionButton';
-import { FrogMascot, FrogPose } from './FrogMascot';
+
+type PondPose = 'happy' | 'snack' | 'cheer';
 
 interface KeroPondProps {
   companion: CompanionState;
@@ -40,7 +41,9 @@ export const KeroPond: React.FC<KeroPondProps> = ({
   onOpenWardrobe,
 }) => {
   const copy = getUiCopy(uiLanguage);
-  const [carePose, setCarePose] = useState<FrogPose>('happy');
+  const [carePose, setCarePose] = useState<PondPose>('happy');
+  const pondSticker =
+    carePose === 'snack' ? 'eat' : carePose === 'cheer' ? 'heart-beam' : 'peace';
   const [careNote, setCareNote] = useState<string | null>(null);
   const [rippleTick, setRippleTick] = useState(0);
 
@@ -161,15 +164,94 @@ export const KeroPond: React.FC<KeroPondProps> = ({
           <ellipse cx="210" cy="166" rx="68" ry="20" fill="#7AC143" stroke="#558E29" strokeWidth="2.5" />
           <path d="M210 166 L266 154 L254 176 Z" fill="#A9DCE3" />
 
-          {/* Kero Frog Rig anchored directly in pond SVG coordinates onto central lily pad */}
-          <FrogMascot
-            x={152}
-            y={64}
-            size={116}
-            pose={carePose}
-            equipped={companion.equipped}
-            decorative
+          {/* Ground shadow + Real 24-frame Frog Artwork anchored onto central lily pad */}
+          <ellipse cx="204" cy="164" rx="34" ry="7" fill="#2C3424" fillOpacity="0.16" />
+          <image
+            href={reducedMotion ? `/frogs/static/${pondSticker}.webp` : `/frogs/${pondSticker}.gif`}
+            x="148"
+            y="66"
+            width="124"
+            height="124"
+            preserveAspectRatio="xMidYMid meet"
           />
+
+          {/* Equipped Accessories */}
+          {carePose === 'happy' && companion.equipped.scarf === 'pink-scarf' && (
+            <g transform="translate(202, 148)">
+              <path
+                d="M-22 0 Q0 9 22 0 Q24 7 0 13 Q-24 7 -22 0 Z"
+                fill="#F5A7AC"
+                stroke="#D67D84"
+                strokeWidth="2"
+              />
+              <path
+                d="M8 6 L17 20 L8 23 L2 8 Z"
+                fill="#F5A7AC"
+                stroke="#D67D84"
+                strokeWidth="2"
+                strokeLinejoin="round"
+              />
+            </g>
+          )}
+          {carePose === 'happy' && companion.equipped.scarf === 'leaf-scarf' && (
+            <g transform="translate(202, 148)">
+              <path
+                d="M-21 0 Q0 8 21 0 Q22 6 0 12 Q-22 6 -21 0 Z"
+                fill="#6E9938"
+                stroke="#46681F"
+                strokeWidth="1.8"
+              />
+              <ellipse
+                cx="11"
+                cy="15"
+                rx="5.5"
+                ry="8"
+                transform="rotate(-18 11 15)"
+                fill="#95C459"
+                stroke="#46681F"
+                strokeWidth="1.8"
+              />
+            </g>
+          )}
+          {carePose === 'happy' && companion.equipped.headwear === 'hat-lily' && (
+            <g transform="translate(200, 96)">
+              <ellipse cx="0" cy="3" rx="18" ry="6" fill="#6E9938" stroke="#46681F" strokeWidth="1.8" />
+              <path d="M0 3 L10 -2 L3 6 Z" fill="#FFFDF8" />
+            </g>
+          )}
+          {carePose === 'happy' && companion.equipped.headwear === 'hat-sun' && (
+            <g transform="translate(200, 94)">
+              <ellipse cx="0" cy="6" rx="24" ry="6" fill="#FFE394" stroke="#B68B1E" strokeWidth="1.8" />
+              <path d="M-13 5 C-12 -5 12 -5 13 5 Z" fill="#FDE8A6" stroke="#B68B1E" strokeWidth="1.8" />
+              <path d="M-12 2 Q0 5 12 2" stroke="#F5A7AC" strokeWidth="3" fill="none" />
+            </g>
+          )}
+          {carePose === 'happy' && companion.equipped.headwear === 'hat-lotus' && (
+            <g transform="translate(200, 95)">
+              <path
+                d="M-10 6 C-13 -4 -4 -7 0 2 C4 -7 13 -4 10 6 Z"
+                fill="#F5A7AC"
+                stroke="#C55C65"
+                strokeWidth="1.8"
+              />
+              <path d="M-5 6 C-5 -6 5 -6 5 6 Z" fill="#FCE8E7" stroke="#C55C65" strokeWidth="1.8" />
+            </g>
+          )}
+          {companion.equipped.pin === 'leaf-pin' && (
+            <g transform="translate(248, 152)">
+              <circle cx="0" cy="0" r="8" fill="#FFFDF8" stroke="#6E9938" strokeWidth="2" />
+              <path d="M-4 3 C-4 -3 3 -5 4 -4 C5 1 2 4 -4 3 Z" fill="#6E9938" />
+            </g>
+          )}
+          {companion.equipped.pin === 'star-pin' && (
+            <g transform="translate(248, 152)">
+              <circle cx="0" cy="0" r="8.5" fill="#FFE394" stroke="#B68B1E" strokeWidth="2" />
+              <path
+                d="M0 -5 L1.6 -1.5 L5.2 -1 L2.5 1.5 L3.2 5 L0 3.2 L-3.2 5 L-2.5 1.5 L-5.2 -1 L-1.6 -1.5 Z"
+                fill="#4A3406"
+              />
+            </g>
+          )}
 
           {/* Saved-sign seed beside pond */}
           {firstSavedInfo && (

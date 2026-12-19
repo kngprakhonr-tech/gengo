@@ -10,7 +10,7 @@ import { UiLanguage } from '../types/sign';
 import { playTap } from '../utils/soundFx';
 import { ActionButton } from './ActionButton';
 import { BottomSheet } from './BottomSheet';
-import { FrogMascot } from './FrogMascot';
+import { FrogSticker } from './FrogSticker';
 
 interface KeroWardrobeProps {
   open: boolean;
@@ -91,12 +91,96 @@ export const KeroWardrobe: React.FC<KeroWardrobeProps> = ({
                 : { backgroundColor: '#EEF6E3' }
             }
           >
-            <FrogMascot
-              pose="happy"
-              size={120}
-              equipped={previewEquipped}
-              label={uiLanguage === 'en' ? 'Wardrobe preview of Kero' : 'ตัวอย่างชุดของเคโระ'}
-            />
+            <div className="relative h-[136px] w-[136px]">
+              <FrogSticker
+                name="peace"
+                size={136}
+                reducedMotion={reducedMotion}
+                alt={uiLanguage === 'en' ? 'Wardrobe preview of Kero' : 'ตัวอย่างชุดของเคโระ'}
+              />
+              <svg
+                viewBox="0 0 136 136"
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 h-full w-full"
+              >
+                {previewEquipped.scarf === 'pink-scarf' && (
+                  <g transform="translate(59, 86)">
+                    <path
+                      d="M-24 0 Q0 10 24 0 Q26 8 0 14 Q-26 8 -24 0 Z"
+                      fill="#F5A7AC"
+                      stroke="#D67D84"
+                      strokeWidth="2"
+                    />
+                    <path
+                      d="M8 7 L18 22 L9 25 L2 9 Z"
+                      fill="#F5A7AC"
+                      stroke="#D67D84"
+                      strokeWidth="2"
+                      strokeLinejoin="round"
+                    />
+                  </g>
+                )}
+                {previewEquipped.scarf === 'leaf-scarf' && (
+                  <g transform="translate(59, 86)">
+                    <path
+                      d="M-23 0 Q0 9 23 0 Q24 7 0 13 Q-24 7 -23 0 Z"
+                      fill="#6E9938"
+                      stroke="#46681F"
+                      strokeWidth="1.8"
+                    />
+                    <ellipse
+                      cx="12"
+                      cy="16"
+                      rx="6"
+                      ry="9"
+                      transform="rotate(-18 12 16)"
+                      fill="#95C459"
+                      stroke="#46681F"
+                      strokeWidth="1.8"
+                    />
+                  </g>
+                )}
+                {previewEquipped.pin === 'leaf-pin' && (
+                  <g transform="translate(96, 98)">
+                    <circle cx="0" cy="0" r="8" fill="#FFFDF8" stroke="#6E9938" strokeWidth="2" />
+                    <path d="M-4 3 C-4 -3 3 -5 4 -4 C5 1 2 4 -4 3 Z" fill="#6E9938" />
+                  </g>
+                )}
+                {previewEquipped.pin === 'star-pin' && (
+                  <g transform="translate(96, 98)">
+                    <circle cx="0" cy="0" r="8.5" fill="#FFE394" stroke="#B68B1E" strokeWidth="2" />
+                    <path
+                      d="M0 -5 L1.6 -1.5 L5.2 -1 L2.5 1.5 L3.2 5 L0 3.2 L-3.2 5 L-2.5 1.5 L-5.2 -1 L-1.6 -1.5 Z"
+                      fill="#4A3406"
+                    />
+                  </g>
+                )}
+                {previewEquipped.headwear === 'hat-lily' && (
+                  <g transform="translate(59, 34)">
+                    <ellipse cx="0" cy="3" rx="18" ry="6" fill="#6E9938" stroke="#46681F" strokeWidth="1.8" />
+                    <path d="M0 3 L10 -2 L3 6 Z" fill="#FFFDF8" />
+                  </g>
+                )}
+                {previewEquipped.headwear === 'hat-sun' && (
+                  <g transform="translate(59, 32)">
+                    <ellipse cx="0" cy="6" rx="24" ry="6" fill="#FFE394" stroke="#B68B1E" strokeWidth="1.8" />
+                    <path d="M-13 5 C-12 -5 12 -5 13 5 Z" fill="#FDE8A6" stroke="#B68B1E" strokeWidth="1.8" />
+                    <path d="M-12 2 Q0 5 12 2" stroke="#F5A7AC" strokeWidth="3" fill="none" />
+                  </g>
+                )}
+                {previewEquipped.headwear === 'hat-lotus' && (
+                  <g transform="translate(59, 33)">
+                    <path
+                      d="M-10 6 C-13 -4 -4 -7 0 2 C4 -7 13 -4 10 6 Z"
+                      fill="#F5A7AC"
+                      stroke="#C55C65"
+                      strokeWidth="1.8"
+                    />
+                    <path d="M-5 6 C-5 -6 5 -6 5 6 Z" fill="#FCE8E7" stroke="#C55C65" strokeWidth="1.8" />
+                  </g>
+                )}
+              </svg>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-2">

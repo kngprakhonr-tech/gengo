@@ -8,7 +8,6 @@ import { playCorrect, playTap, playWin, playWrong } from '../utils/soundFx';
 import { ActionButton } from './ActionButton';
 import { acquireBackgroundInert } from './BottomSheet';
 import { ChoiceGroup } from './ChoiceGroup';
-import { FrogMascot } from './FrogMascot';
 import { FrogSticker, FrogStickerName } from './FrogSticker';
 import { SignStage } from './SignStage';
 import { resolveSignMedia } from '../utils/signMedia';
@@ -146,7 +145,7 @@ export const DuoOnboarding: React.FC<DuoOnboardingProps> = ({
             </button>
           ) : (
             <div className="flex items-center gap-2">
-              <FrogMascot mood="happy" size={38} decorative />
+              <FrogSticker name="peace" size={40} reducedMotion={reducedMotion} decorative />
               <span className="text-lg font-extrabold tracking-tight text-ks-ink">
                 KeroSign
               </span>
@@ -188,7 +187,7 @@ export const DuoOnboarding: React.FC<DuoOnboardingProps> = ({
               <div className="space-y-4">
                 <div className="flex items-center gap-3.5">
                   <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-panel border-2 border-ks-border bg-ks-primary-soft">
-                    <FrogMascot pose="happy" size={48} decorative />
+                    <FrogSticker name="peace" size={56} reducedMotion={reducedMotion} decorative />
                   </div>
                   <div className="min-w-0">
                     <h1 className="text-2xl font-bold leading-[2.125rem] text-ks-ink md600:text-[1.75rem] md600:leading-[2.375rem]">
@@ -507,7 +506,7 @@ export const DuoOnboarding: React.FC<DuoOnboardingProps> = ({
               {step === 0 && (
                 <div className="space-y-4">
                   <div className="flex items-center gap-3">
-                    <FrogMascot pose="determined" size={56} decorative />
+                    <FrogSticker name="hero" size={56} reducedMotion={reducedMotion} decorative />
                     <h1 className="text-xl font-bold text-ks-ink">
                       {uiLanguage === 'en'
                         ? 'Which sign track would you like first?'
@@ -560,7 +559,7 @@ export const DuoOnboarding: React.FC<DuoOnboardingProps> = ({
               {step === 1 && (
                 <div className="space-y-4">
                   <div className="flex items-center gap-3">
-                    <FrogMascot pose="reading" size={56} decorative />
+                    <FrogSticker name="laptop" size={56} reducedMotion={reducedMotion} decorative />
                     <h1 className="text-xl font-bold text-ks-ink">
                       {uiLanguage === 'en' ? 'Your current experience?' : 'พื้นฐานภาษามือของคุณตอนนี้'}
                     </h1>
@@ -625,7 +624,7 @@ export const DuoOnboarding: React.FC<DuoOnboardingProps> = ({
               {step === 2 && (
                 <div className="space-y-4">
                   <div className="flex items-center gap-3">
-                    <FrogMascot pose="happy" size={56} decorative />
+                    <FrogSticker name="peace" size={56} reducedMotion={reducedMotion} decorative />
                     <h1 className="text-xl font-bold text-ks-ink">
                       {uiLanguage === 'en' ? 'Daily study goal' : 'อยากฝึกวันละกี่นาที'}
                     </h1>
@@ -723,7 +722,7 @@ export const DuoOnboarding: React.FC<DuoOnboardingProps> = ({
                               : 'border-ks-border bg-white hover:bg-ks-surface-subtle'
                           }`}
                         >
-                          <FrogSticker name={av} size={40} decorative />
+                          <FrogSticker name={av} size={42} preferStatic decorative />
                         </button>
                       );
                     })}

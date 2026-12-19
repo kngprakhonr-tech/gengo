@@ -309,7 +309,7 @@ export const DuoSettingsView: React.FC<DuoSettingsViewProps> = ({
                         : 'border-ks-border bg-white hover:bg-ks-surface-subtle'
                     }`}
                   >
-                    <FrogSticker name={av} size={34} decorative />
+                    <FrogSticker name={av} size={36} preferStatic decorative />
                   </button>
                 );
               })}

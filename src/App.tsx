@@ -505,6 +505,7 @@ export function App() {
         }}
         uiLanguage={settings.uiLanguage}
         immersiveMode={activeTab === 'learn' && immersiveLesson}
+        reducedMotion={effectiveReducedMotion}
         storageWarning={storageWarning}
         statusMessage={statusMessage}
       >
