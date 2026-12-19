@@ -92,12 +92,28 @@ export const KeroWardrobe: React.FC<KeroWardrobeProps> = ({
             }
           >
             <div className="relative h-[136px] w-[136px]">
-              <FrogSticker
-                name="peace"
-                size={136}
-                reducedMotion={reducedMotion}
-                alt={uiLanguage === 'en' ? 'Wardrobe preview of Kero' : 'ตัวอย่างชุดของเคโระ'}
-              />
+              {!reducedMotion ? (
+                <div
+                  className="h-[136px] w-[136px] overflow-hidden"
+                  role="img"
+                  aria-label={uiLanguage === 'en' ? 'Wardrobe preview of Kero' : 'ตัวอย่างชุดของเคโระ'}
+                >
+                  <img
+                    src="/frogs/sprites/peace-sheet.webp"
+                    alt=""
+                    draggable={false}
+                    className="ks-kero-sprite-wardrobe block h-[136px] max-w-none select-none"
+                    style={{ width: 136 * 24 }}
+                  />
+                </div>
+              ) : (
+                <FrogSticker
+                  name="peace"
+                  size={136}
+                  reducedMotion
+                  alt={uiLanguage === 'en' ? 'Wardrobe preview of Kero' : 'ตัวอย่างชุดของเคโระ'}
+                />
+              )}
               <svg
                 viewBox="0 0 136 136"
                 aria-hidden="true"
@@ -105,39 +121,43 @@ export const KeroWardrobe: React.FC<KeroWardrobeProps> = ({
               >
                 {previewEquipped.scarf === 'pink-scarf' && (
                   <g transform="translate(59, 86)">
-                    <path
-                      d="M-24 0 Q0 10 24 0 Q26 8 0 14 Q-26 8 -24 0 Z"
-                      fill="#F5A7AC"
-                      stroke="#D67D84"
-                      strokeWidth="2"
-                    />
-                    <path
-                      d="M8 7 L18 22 L9 25 L2 9 Z"
-                      fill="#F5A7AC"
-                      stroke="#D67D84"
-                      strokeWidth="2"
-                      strokeLinejoin="round"
-                    />
+                    <g className={reducedMotion ? undefined : 'ks-kero-scarf-wardrobe'}>
+                      <path
+                        d="M-24 0 Q0 10 24 0 Q26 8 0 14 Q-26 8 -24 0 Z"
+                        fill="#F5A7AC"
+                        stroke="#D67D84"
+                        strokeWidth="2"
+                      />
+                      <path
+                        d="M8 7 L18 22 L9 25 L2 9 Z"
+                        fill="#F5A7AC"
+                        stroke="#D67D84"
+                        strokeWidth="2"
+                        strokeLinejoin="round"
+                      />
+                    </g>
                   </g>
                 )}
                 {previewEquipped.scarf === 'leaf-scarf' && (
                   <g transform="translate(59, 86)">
-                    <path
-                      d="M-23 0 Q0 9 23 0 Q24 7 0 13 Q-24 7 -23 0 Z"
-                      fill="#6E9938"
-                      stroke="#46681F"
-                      strokeWidth="1.8"
-                    />
-                    <ellipse
-                      cx="12"
-                      cy="16"
-                      rx="6"
-                      ry="9"
-                      transform="rotate(-18 12 16)"
-                      fill="#95C459"
-                      stroke="#46681F"
-                      strokeWidth="1.8"
-                    />
+                    <g className={reducedMotion ? undefined : 'ks-kero-scarf-wardrobe'}>
+                      <path
+                        d="M-23 0 Q0 9 23 0 Q24 7 0 13 Q-24 7 -23 0 Z"
+                        fill="#6E9938"
+                        stroke="#46681F"
+                        strokeWidth="1.8"
+                      />
+                      <ellipse
+                        cx="12"
+                        cy="16"
+                        rx="6"
+                        ry="9"
+                        transform="rotate(-18 12 16)"
+                        fill="#95C459"
+                        stroke="#46681F"
+                        strokeWidth="1.8"
+                      />
+                    </g>
                   </g>
                 )}
                 {previewEquipped.pin === 'leaf-pin' && (
@@ -157,26 +177,32 @@ export const KeroWardrobe: React.FC<KeroWardrobeProps> = ({
                 )}
                 {previewEquipped.headwear === 'hat-lily' && (
                   <g transform="translate(59, 34)">
-                    <ellipse cx="0" cy="3" rx="18" ry="6" fill="#6E9938" stroke="#46681F" strokeWidth="1.8" />
-                    <path d="M0 3 L10 -2 L3 6 Z" fill="#FFFDF8" />
+                    <g className={reducedMotion ? undefined : 'ks-kero-hat-wardrobe'}>
+                      <ellipse cx="0" cy="3" rx="18" ry="6" fill="#6E9938" stroke="#46681F" strokeWidth="1.8" />
+                      <path d="M0 3 L10 -2 L3 6 Z" fill="#FFFDF8" />
+                    </g>
                   </g>
                 )}
                 {previewEquipped.headwear === 'hat-sun' && (
                   <g transform="translate(59, 32)">
-                    <ellipse cx="0" cy="6" rx="24" ry="6" fill="#FFE394" stroke="#B68B1E" strokeWidth="1.8" />
-                    <path d="M-13 5 C-12 -5 12 -5 13 5 Z" fill="#FDE8A6" stroke="#B68B1E" strokeWidth="1.8" />
-                    <path d="M-12 2 Q0 5 12 2" stroke="#F5A7AC" strokeWidth="3" fill="none" />
+                    <g className={reducedMotion ? undefined : 'ks-kero-hat-wardrobe'}>
+                      <ellipse cx="0" cy="6" rx="24" ry="6" fill="#FFE394" stroke="#B68B1E" strokeWidth="1.8" />
+                      <path d="M-13 5 C-12 -5 12 -5 13 5 Z" fill="#FDE8A6" stroke="#B68B1E" strokeWidth="1.8" />
+                      <path d="M-12 2 Q0 5 12 2" stroke="#F5A7AC" strokeWidth="3" fill="none" />
+                    </g>
                   </g>
                 )}
                 {previewEquipped.headwear === 'hat-lotus' && (
                   <g transform="translate(59, 33)">
-                    <path
-                      d="M-10 6 C-13 -4 -4 -7 0 2 C4 -7 13 -4 10 6 Z"
-                      fill="#F5A7AC"
-                      stroke="#C55C65"
-                      strokeWidth="1.8"
-                    />
-                    <path d="M-5 6 C-5 -6 5 -6 5 6 Z" fill="#FCE8E7" stroke="#C55C65" strokeWidth="1.8" />
+                    <g className={reducedMotion ? undefined : 'ks-kero-hat-wardrobe'}>
+                      <path
+                        d="M-10 6 C-13 -4 -4 -7 0 2 C4 -7 13 -4 10 6 Z"
+                        fill="#F5A7AC"
+                        stroke="#C55C65"
+                        strokeWidth="1.8"
+                      />
+                      <path d="M-5 6 C-5 -6 5 -6 5 6 Z" fill="#FCE8E7" stroke="#C55C65" strokeWidth="1.8" />
+                    </g>
                   </g>
                 )}
               </svg>

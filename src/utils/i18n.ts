@@ -40,6 +40,8 @@ export interface UiCopy {
     orientation: string;
     expression: string;
     gemsUnit: string;
+    clipEnded: string;
+    clipLoading: string;
   };
   learn: {
     heroPrompt: string;
@@ -181,6 +183,8 @@ const TH_COPY: UiCopy = {
     orientation: 'ทิศทางฝ่ามือ',
     expression: 'สีหน้า',
     gemsUnit: 'อัญมณี',
+    clipEnded: 'จบคลิปแล้ว',
+    clipLoading: 'กำลังโหลดคลิป…',
   },
   learn: {
     heroPrompt: 'วันนี้อยากฝึกคำไหน',
@@ -322,6 +326,8 @@ const EN_COPY: UiCopy = {
     orientation: 'Palm orientation',
     expression: 'Expression',
     gemsUnit: 'gems',
+    clipEnded: 'Clip ended',
+    clipLoading: 'Loading clip…',
   },
   learn: {
     heroPrompt: 'Which sign would you like to practice today?',

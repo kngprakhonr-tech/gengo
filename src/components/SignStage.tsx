@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ExternalLink, Pause, Play, RefreshCw, RotateCcw } from 'lucide-react';
+import { ExternalLink, Pause, Play, RefreshCw, RotateCcw, Square } from 'lucide-react';
 import { PlaybackSpeed, SignEntry, SignSystem, UiLanguage } from '../types/sign';
 import { getUiCopy } from '../utils/i18n';
 import { buildSpoilerSafeClues } from '../utils/quizEngine';
@@ -39,18 +39,25 @@ export const SignStage: React.FC<SignStageProps> = ({
   const clues = buildSpoilerSafeClues(sign, system);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const onVideoErrorRef = useRef(onVideoError);
+  onVideoErrorRef.current = onVideoError;
+
   const [loading, setLoading] = useState<boolean>(media.hasVideo);
   const [failed, setFailed] = useState<boolean>(false);
   const [playing, setPlaying] = useState<boolean>(false);
+  const [ended, setEnded] = useState<boolean>(false);
   const [retrySeed, setRetrySeed] = useState<number>(0);
 
-  // Reset stage cleanly whenever sign, system, or retry changes
+  // Reset stage cleanly whenever sign, system, or retry changes (stable across parent re-renders)
   useEffect(() => {
     setFailed(false);
-    setPlaying(false);
-    setLoading(media.hasVideo);
-    onVideoError?.(false);
-  }, [sign.id, system, media.hasVideo, retrySeed, onVideoError]);
+    setEnded(false);
+    const v = videoRef.current;
+    const alreadyReady = Boolean(v && v.readyState >= 2);
+    setLoading(media.hasVideo && !alreadyReady);
+    setPlaying(Boolean(v && !v.paused && !v.ended));
+    onVideoErrorRef.current?.(false);
+  }, [sign.id, system, media.hasVideo, retrySeed]);
 
   // Apply playbackRate without resetting currentTime
   useEffect(() => {
@@ -67,14 +74,19 @@ export const SignStage: React.FC<SignStageProps> = ({
     const v = videoRef.current;
     v.currentTime = 0;
     v.playbackRate = speed;
+    setEnded(false);
+    setLoading(false);
     v.play().then(() => setPlaying(true)).catch(() => {});
   }, [replayToken, media.hasVideo, failed, speed]);
 
   const handleTogglePlay = () => {
     const v = videoRef.current;
     if (!v) return;
-    if (v.paused || v.ended) {
+    if (v.paused || v.ended || ended) {
+      if (v.ended || ended) v.currentTime = 0;
       v.playbackRate = speed;
+      setEnded(false);
+      setLoading(false);
       v.play().then(() => setPlaying(true)).catch(() => {});
     } else {
       v.pause();
@@ -87,6 +99,8 @@ export const SignStage: React.FC<SignStageProps> = ({
     if (!v) return;
     v.currentTime = 0;
     v.playbackRate = speed;
+    setEnded(false);
+    setLoading(false);
     v.play().then(() => setPlaying(true)).catch(() => {});
   };
 
@@ -110,7 +124,6 @@ export const SignStage: React.FC<SignStageProps> = ({
               key={`${media.videoUrl}:${retrySeed}`}
               src={media.videoUrl}
               muted
-              loop
               playsInline
               preload="metadata"
               autoPlay={autoPlay && !reducedMotion}
@@ -127,21 +140,57 @@ export const SignStage: React.FC<SignStageProps> = ({
                   videoRef.current.playbackRate = speed;
                 }
               }}
-              onPlay={() => setPlaying(true)}
+              onCanPlay={() => {
+                setLoading(false);
+                if (videoRef.current) {
+                  videoRef.current.playbackRate = speed;
+                }
+              }}
+              onCanPlayThrough={() => {
+                setLoading(false);
+                if (videoRef.current) {
+                  videoRef.current.playbackRate = speed;
+                }
+              }}
+              onPlay={() => {
+                setLoading(false);
+                setEnded(false);
+                setPlaying(true);
+              }}
+              onPlaying={() => {
+                setLoading(false);
+                setEnded(false);
+                setPlaying(true);
+              }}
+              onTimeUpdate={() => {
+                if (loading) setLoading(false);
+              }}
               onPause={() => setPlaying(false)}
+              onEnded={() => {
+                setPlaying(false);
+                setEnded(true);
+                setLoading(false);
+              }}
               onError={() => {
                 setLoading(false);
                 setFailed(true);
                 setPlaying(false);
-                onVideoError?.(true);
+                setEnded(false);
+                onVideoErrorRef.current?.(true);
               }}
               className="min-h-0 w-full flex-1 object-contain"
             />
-            {loading && (
+            {loading && !playing && !ended && (
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#1C2318]/75">
                 <span className="rounded-control bg-ks-surface px-3 py-1.5 text-sm font-semibold text-ks-ink">
-                  {uiLanguage === 'en' ? 'Loading clip…' : 'กำลังโหลดคลิป…'}
+                  {copy.common.clipLoading}
                 </span>
+              </div>
+            )}
+            {ended && !playing && !loading && (
+              <div className="pointer-events-none absolute right-2.5 bottom-2.5 inline-flex items-center gap-1.5 rounded-control bg-[#1C2318]/85 px-2.5 py-1 text-xs font-bold text-white">
+                <Square className="h-3 w-3 fill-current" aria-hidden="true" />
+                <span>{copy.common.clipEnded}</span>
               </div>
             )}
           </>

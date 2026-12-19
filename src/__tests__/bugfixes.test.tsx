@@ -5,6 +5,8 @@ import { App } from '../App';
 import { DuoDictionaryView, DictionaryFilterState } from '../components/DuoDictionaryView';
 import { DuoOnboarding } from '../components/DuoOnboarding';
 import { FrogSticker } from '../components/FrogSticker';
+import { SignStage } from '../components/SignStage';
+import { SIGN_ENTRIES } from '../data/signData';
 import { companionStorageKey, createDefaultCompanionState, saveCompanionState } from '../state/companionStore';
 import { toLocalDayKey } from '../utils/calendar';
 import { prepareLetters } from '../utils/prepareLetters';
@@ -263,5 +265,60 @@ describe('post-phase6 bugfixes', () => {
     expect(img2).not.toBeNull();
     expect(img2!.getAttribute('src')).toBe('/frogs/static/hero.webp');
     expect(container.querySelector('svg')).toBeNull();
+  });
+
+  it('hides loading overlay once SignStage video fires playing or canplay even across re-renders', async () => {
+    const hello = SIGN_ENTRIES.find((s) => s.id === 'hello')!;
+    const cb1 = () => {};
+    const cb2 = () => {};
+
+    await act(async () => {
+      root.render(<SignStage sign={hello} system="thsl" uiLanguage="th" speed={1} onVideoError={cb1} />);
+    });
+    const video = container.querySelector('video');
+    expect(video).not.toBeNull();
+    expect(container.textContent).toContain('กำลังโหลดคลิป…');
+
+    await act(async () => {
+      video!.dispatchEvent(new Event('playing'));
+    });
+    expect(container.textContent).not.toContain('กำลังโหลดคลิป…');
+
+    // Re-render with a new inline onVideoError callback; loading must NOT reappear
+    await act(async () => {
+      root.render(<SignStage sign={hello} system="thsl" uiLanguage="th" speed={1} onVideoError={cb2} />);
+    });
+    expect(container.textContent).not.toContain('กำลังโหลดคลิป…');
+  });
+
+  it('stops SignStage video genuinely at end without looping, shows ended badge, and preserves speed on replay', async () => {
+    const hello = SIGN_ENTRIES.find((s) => s.id === 'hello')!;
+    await act(async () => {
+      root.render(<SignStage sign={hello} system="thsl" uiLanguage="th" speed={0.5} />);
+    });
+    const video = container.querySelector('video')!;
+    expect(video.hasAttribute('loop')).toBe(false);
+
+    const playSpy = vi.spyOn(video, 'play').mockResolvedValue(undefined);
+    Object.defineProperty(video, 'ended', { value: true, configurable: true });
+    Object.defineProperty(video, 'paused', { value: true, configurable: true });
+    video.currentTime = 4.2;
+
+    await act(async () => {
+      video.dispatchEvent(new Event('ended'));
+    });
+    expect(container.textContent).toContain('จบคลิปแล้ว');
+    const playBtn = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'เล่น'
+    );
+    expect(playBtn).toBeDefined();
+
+    await act(async () => {
+      playBtn!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(video.currentTime).toBe(0);
+    expect(video.playbackRate).toBe(0.5);
+    expect(playSpy).toHaveBeenCalledTimes(1);
+    expect(container.textContent).not.toContain('จบคลิปแล้ว');
   });
 });

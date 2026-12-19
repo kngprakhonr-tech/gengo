@@ -67,6 +67,22 @@
   textarea {
     touch-action: manipulation;
   }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--ks-border-strong) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  *::-webkit-scrollbar-thumb {
+    background-color: var(--ks-border-strong);
+    border-radius: 9999px;
+  }
 }
 
 .ks-shell-height {
@@ -255,6 +271,319 @@ textarea:focus-visible {
   animation: ksPondRipple var(--ks-dur-blossom) var(--ks-ease-out);
 }
 
+/* Frame-locked 24-frame (1.92s) living pond & accessory motion synced to peace.gif */
+@keyframes ksKeroSpritePond {
+  from {
+    transform: translateX(0px);
+  }
+  to {
+    transform: translateX(-2976px);
+  }
+}
+
+@keyframes ksKeroSpriteWardrobe {
+  from {
+    transform: translateX(0px);
+  }
+  to {
+    transform: translateX(-3264px);
+  }
+}
+
+@keyframes ksKeroHatPond {
+  0%,
+  75%,
+  100% {
+    transform: translate(0px, 0px) rotate(0deg);
+  }
+  8.3% {
+    transform: translate(-0.7px, 3.4px) rotate(-2deg);
+  }
+  12.5% {
+    transform: translate(0px, 0px) rotate(0deg);
+  }
+  20.8% {
+    transform: translate(1px, -7.8px) rotate(3deg);
+  }
+  25%,
+  29.2% {
+    transform: translate(1.1px, -9.8px) rotate(4deg);
+  }
+  37.5% {
+    transform: translate(0.7px, -4.4px) rotate(1deg);
+  }
+  41.7% {
+    transform: translate(0px, 1px) rotate(-2deg);
+  }
+  50% {
+    transform: translate(0px, -3.9px) rotate(1.5deg);
+  }
+  58.3% {
+    transform: translate(0.3px, -6.3px) rotate(2.5deg);
+  }
+  66.7% {
+    transform: translate(0.1px, -3.9px) rotate(1deg);
+  }
+}
+
+@keyframes ksKeroHatWardrobe {
+  0%,
+  75%,
+  100% {
+    transform: translate(0px, 0px) rotate(0deg);
+  }
+  8.3% {
+    transform: translate(-0.8px, 3.7px) rotate(-2deg);
+  }
+  12.5% {
+    transform: translate(0px, 0px) rotate(0deg);
+  }
+  20.8% {
+    transform: translate(1.1px, -8.5px) rotate(3deg);
+  }
+  25%,
+  29.2% {
+    transform: translate(1.2px, -10.6px) rotate(4deg);
+  }
+  37.5% {
+    transform: translate(0.8px, -4.8px) rotate(1deg);
+  }
+  41.7% {
+    transform: translate(0px, 1.1px) rotate(-2deg);
+  }
+  50% {
+    transform: translate(0px, -4.3px) rotate(1.5deg);
+  }
+  58.3% {
+    transform: translate(0.3px, -6.9px) rotate(2.5deg);
+  }
+  66.7% {
+    transform: translate(0.1px, -4.3px) rotate(1deg);
+  }
+}
+
+@keyframes ksKeroScarfPond {
+  0%,
+  75%,
+  100% {
+    transform: translate(0px, 0px) rotate(0deg);
+  }
+  8.3% {
+    transform: translate(-0.4px, 2.2px) rotate(-1deg);
+  }
+  12.5% {
+    transform: translate(0px, 0px) rotate(0deg);
+  }
+  20.8% {
+    transform: translate(0.6px, -5.2px) rotate(1.5deg);
+  }
+  25%,
+  29.2% {
+    transform: translate(0.7px, -6.6px) rotate(2deg);
+  }
+  37.5% {
+    transform: translate(0.4px, -2.9px) rotate(0.5deg);
+  }
+  41.7% {
+    transform: translate(0px, 0.7px) rotate(-1.5deg);
+  }
+  50% {
+    transform: translate(0px, -2.6px) rotate(1deg);
+  }
+  58.3% {
+    transform: translate(0.2px, -4.2px) rotate(1.5deg);
+  }
+  66.7% {
+    transform: translate(0.1px, -2.6px) rotate(0.5deg);
+  }
+}
+
+@keyframes ksKeroScarfWardrobe {
+  0%,
+  75%,
+  100% {
+    transform: translate(0px, 0px) rotate(0deg);
+  }
+  8.3% {
+    transform: translate(-0.5px, 2.4px) rotate(-1deg);
+  }
+  12.5% {
+    transform: translate(0px, 0px) rotate(0deg);
+  }
+  20.8% {
+    transform: translate(0.7px, -5.7px) rotate(1.5deg);
+  }
+  25%,
+  29.2% {
+    transform: translate(0.8px, -7.2px) rotate(2deg);
+  }
+  37.5% {
+    transform: translate(0.5px, -3.2px) rotate(0.5deg);
+  }
+  41.7% {
+    transform: translate(0px, 0.8px) rotate(-1.5deg);
+  }
+  50% {
+    transform: translate(0px, -2.8px) rotate(1deg);
+  }
+  58.3% {
+    transform: translate(0.2px, -4.6px) rotate(1.5deg);
+  }
+  66.7% {
+    transform: translate(0.1px, -2.8px) rotate(0.5deg);
+  }
+}
+
+@keyframes ksKeroShadowPond {
+  0%,
+  75%,
+  100% {
+    transform: scale(1, 1);
+    opacity: 0.16;
+  }
+  8.3%,
+  41.7% {
+    transform: scale(1.09, 1.06);
+    opacity: 0.22;
+  }
+  25%,
+  29.2% {
+    transform: scale(0.74, 0.78);
+    opacity: 0.09;
+  }
+  58.3% {
+    transform: scale(0.87, 0.9);
+    opacity: 0.13;
+  }
+}
+
+@keyframes ksPondPadBob {
+  0%,
+  75%,
+  100% {
+    transform: translateY(0px);
+  }
+  27%,
+  58% {
+    transform: translateY(-0.9px);
+  }
+  41.7% {
+    transform: translateY(1.8px);
+  }
+}
+
+@keyframes ksPondAmbientRipple {
+  0%,
+  40% {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  41.7% {
+    opacity: 0.32;
+    transform: scale(0.92);
+  }
+  96%,
+  100% {
+    opacity: 0;
+    transform: scale(1.32);
+  }
+}
+
+@keyframes ksReedSway {
+  0%,
+  100% {
+    transform: rotate(-2.4deg);
+  }
+  50% {
+    transform: rotate(2.4deg);
+  }
+}
+
+@keyframes ksBlossomFloat {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-1.8px);
+  }
+}
+
+.ks-kero-sprite-track {
+  will-change: transform;
+}
+
+.ks-kero-sprite-pond {
+  animation: ksKeroSpritePond 1.92s steps(24, end) infinite;
+}
+
+.ks-kero-sprite-wardrobe {
+  will-change: transform;
+  animation: ksKeroSpriteWardrobe 1.92s steps(24, end) infinite;
+}
+
+.ks-kero-hat-pond {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: ksKeroHatPond 1.92s linear infinite;
+}
+
+.ks-kero-hat-wardrobe {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: ksKeroHatWardrobe 1.92s linear infinite;
+}
+
+.ks-kero-scarf-pond {
+  transform-box: fill-box;
+  transform-origin: center top;
+  animation: ksKeroScarfPond 1.92s linear infinite;
+}
+
+.ks-kero-scarf-wardrobe {
+  transform-box: fill-box;
+  transform-origin: center top;
+  animation: ksKeroScarfWardrobe 1.92s linear infinite;
+}
+
+.ks-kero-shadow-pond {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ksKeroShadowPond 1.92s linear infinite;
+}
+
+.ks-pond-pad-bob {
+  animation: ksPondPadBob 1.92s ease-in-out infinite;
+}
+
+.ks-pond-ambient-ripple {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ksPondAmbientRipple 1.92s ease-out infinite;
+}
+
+.ks-reed-sway-1 {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: ksReedSway 4.4s ease-in-out infinite;
+}
+
+.ks-reed-sway-2 {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: ksReedSway 5.2s ease-in-out -1.4s infinite;
+}
+
+.ks-reed-sway-3 {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: ksReedSway 4.8s ease-in-out -0.7s infinite;
+}
+
+.ks-blossom-float {
+  animation: ksBlossomFloat 3.8s ease-in-out infinite;
+}
+
 .ks-wardrobe-stage {
   perspective: 720px;
 }
@@ -277,6 +606,19 @@ textarea:focus-visible {
   .ks-hop-reward,
   .ks-blossom-open,
   .ks-pond-ripple,
+  .ks-kero-sprite-pond,
+  .ks-kero-sprite-wardrobe,
+  .ks-kero-hat-pond,
+  .ks-kero-hat-wardrobe,
+  .ks-kero-scarf-pond,
+  .ks-kero-scarf-wardrobe,
+  .ks-kero-shadow-pond,
+  .ks-pond-pad-bob,
+  .ks-pond-ambient-ripple,
+  .ks-reed-sway-1,
+  .ks-reed-sway-2,
+  .ks-reed-sway-3,
+  .ks-blossom-float,
   .animate-bounce,
   .animate-pulse,
   .animate-spin {
@@ -307,6 +649,19 @@ textarea:focus-visible {
 :root[data-reduced-motion='true'] .ks-hop-reward,
 :root[data-reduced-motion='true'] .ks-blossom-open,
 :root[data-reduced-motion='true'] .ks-pond-ripple,
+:root[data-reduced-motion='true'] .ks-kero-sprite-pond,
+:root[data-reduced-motion='true'] .ks-kero-sprite-wardrobe,
+:root[data-reduced-motion='true'] .ks-kero-hat-pond,
+:root[data-reduced-motion='true'] .ks-kero-hat-wardrobe,
+:root[data-reduced-motion='true'] .ks-kero-scarf-pond,
+:root[data-reduced-motion='true'] .ks-kero-scarf-wardrobe,
+:root[data-reduced-motion='true'] .ks-kero-shadow-pond,
+:root[data-reduced-motion='true'] .ks-pond-pad-bob,
+:root[data-reduced-motion='true'] .ks-pond-ambient-ripple,
+:root[data-reduced-motion='true'] .ks-reed-sway-1,
+:root[data-reduced-motion='true'] .ks-reed-sway-2,
+:root[data-reduced-motion='true'] .ks-reed-sway-3,
+:root[data-reduced-motion='true'] .ks-blossom-float,
 :root[data-reduced-motion='true'] .animate-bounce,
 :root[data-reduced-motion='true'] .animate-pulse {
   animation: none !important;
