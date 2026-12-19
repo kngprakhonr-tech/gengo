@@ -1,19 +1,25 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Bookmark, Cookie, Droplets, Flower2, Sparkles, Trash2 } from 'lucide-react';
 import { SIGN_ENTRIES } from '../data/signData';
+import { KERO_LOOP_MS, KeroPoseId } from '../data/keroRigData';
 import { CompanionState, WARDROBE_ITEMS } from '../state/companionStore';
 import { SignEntry, SignSystem, UiLanguage } from '../types/sign';
+import { syncAnimationGroup } from '../utils/animSync';
 import { getUiCopy } from '../utils/i18n';
 import { getSignPrimaryLabel } from '../utils/signMedia';
 import { playTap } from '../utils/soundFx';
 import { ActionButton } from './ActionButton';
-
-type PondPose = 'happy' | 'snack' | 'cheer';
+import { KeroRig } from './KeroRig';
 
 interface KeroPondProps {
   companion: CompanionState;
   uiLanguage: UiLanguage;
   reducedMotion: boolean;
+  /** True when covered by Wardrobe/Settings/Auth sheet */
+  paused?: boolean;
+  /** Keys of blossoms genuinely recovered in this session so petals unfold once */
+  newlyBloomedKeys?: string[];
+  onMarkBlossomSeen?: (key: string) => void;
   onFeedKero: () => void;
   onWaterPond: () => void;
   onOpenSign: (signId: string, system: SignSystem) => void;
@@ -21,19 +27,44 @@ interface KeroPondProps {
   onOpenWardrobe: () => void;
 }
 
+interface WaterRipple {
+  id: number;
+  x: number;
+  y: number;
+  rx: number;
+  ry: number;
+}
+
+interface ActiveDroplet {
+  id: number;
+  x: number;
+  y: number;
+}
+
+const MAX_RIPPLES = 4;
+const RIPPLE_LIFE_MS = 900;
+const CARE_RESET_MS = 3000;
+const DROPLET_IMPACT_MS = 260;
+
+// Canonical 540×225 pond space. Kero sits at (270, 166).
+// Phone (<600px) crops viewBox="70 16 400 204" so Kero fills the stage cleanly.
+// Tablet (>=600px) reveals the wider 540×225 sunlit bank, side reeds, and pebbles.
 const BLOSSOM_SPOTS = [
-  { x: 92, y: 158 },
-  { x: 325, y: 156 },
-  { x: 145, y: 192 },
-  { x: 274, y: 194 },
-  { x: 64, y: 190 },
-  { x: 356, y: 186 },
+  { x: 162, y: 142 },
+  { x: 378, y: 142 },
+  { x: 196, y: 190 },
+  { x: 344, y: 190 },
+  { x: 120, y: 188 },
+  { x: 420, y: 188 },
 ];
 
 export const KeroPond: React.FC<KeroPondProps> = ({
   companion,
   uiLanguage,
   reducedMotion,
+  paused = false,
+  newlyBloomedKeys = [],
+  onMarkBlossomSeen,
   onFeedKero,
   onWaterPond,
   onOpenSign,
@@ -41,29 +72,172 @@ export const KeroPond: React.FC<KeroPondProps> = ({
   onOpenWardrobe,
 }) => {
   const copy = getUiCopy(uiLanguage);
-  const [carePose, setCarePose] = useState<PondPose>('happy');
-  const pondSticker =
-    carePose === 'snack' ? 'eat' : carePose === 'cheer' ? 'heart-beam' : 'peace';
-  const [careNote, setCareNote] = useState<string | null>(null);
-  const [rippleTick, setRippleTick] = useState(0);
-  const poseTimerRef = useRef<number | null>(null);
+  const clipId = `ks-pond-kero-${useId().replace(/:/g, '')}`;
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const svgRef = useRef<SVGSVGElement | null>(null);
 
+  const [isWide, setIsWide] = useState<boolean>(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(min-width: 600px)').matches
+      : false
+  );
+  const [isInView, setIsInView] = useState<boolean>(true);
+  const [docHidden, setDocHidden] = useState<boolean>(() =>
+    typeof document !== 'undefined' ? document.hidden : false
+  );
+
+  const [carePose, setCarePose] = useState<KeroPoseId>('idle');
+  const [careNote, setCareNote] = useState<string | null>(null);
+  const [ripples, setRipples] = useState<WaterRipple[]>([]);
+  const [droplet, setDroplet] = useState<ActiveDroplet | null>(null);
+  const [reactingBlossomKey, setReactingBlossomKey] = useState<string | null>(null);
+  const [bloomingNowKeys, setBloomingNowKeys] = useState<string[]>(() =>
+    newlyBloomedKeys.slice()
+  );
+
+  const careActionIdRef = useRef(0);
+  const rippleIdRef = useRef(0);
+  const dropletIdRef = useRef(0);
+  const poseTimerRef = useRef<number | null>(null);
+  const dropletTimerRef = useRef<number | null>(null);
+  const reactTimerRef = useRef<number | null>(null);
+  const rippleTimersRef = useRef<Map<number, number>>(new Map());
+  const bloomTimersRef = useRef<Map<string, number>>(new Map());
+  const prevPausedRef = useRef<boolean>(false);
+  const prevReducedRef = useRef<boolean>(reducedMotion);
+  const prevPoseRef = useRef<KeroPoseId>(carePose);
+  const onMarkBlossomSeenRef = useRef(onMarkBlossomSeen);
+  onMarkBlossomSeenRef.current = onMarkBlossomSeen;
+
+  const scenePaused = paused || !isInView || docHidden;
+
+  // Responsive viewBox: tablet expands horizontal scenery instead of inflating Kero
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(min-width: 600px)');
+    const sync = () => setIsWide(mq.matches);
+    sync();
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', sync);
+      return () => mq.removeEventListener('change', sync);
+    }
+    mq.addListener(sync);
+    return () => mq.removeListener(sync);
+  }, []);
+
+  // Pause pond when scrolled offscreen
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry) setIsInView(entry.isIntersecting);
+      },
+      { threshold: 0.05 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // Pause pond when tab is hidden
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const onVisibility = () => setDocHidden(document.hidden);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
+
+  // Re-sync all linked 1,920 ms animations together whenever scene resumes,
+  // care pose returns/switches, or reduced motion turns off.
+  useEffect(() => {
+    const resumed = prevPausedRef.current && !scenePaused;
+    const poseChanged = prevPoseRef.current !== carePose;
+    const motionRestored = prevReducedRef.current && !reducedMotion;
+    prevPausedRef.current = scenePaused;
+    prevPoseRef.current = carePose;
+    prevReducedRef.current = reducedMotion;
+    if (!reducedMotion && !scenePaused && (resumed || poseChanged || motionRestored)) {
+      const raf = window.requestAnimationFrame(() => {
+        syncAnimationGroup(svgRef.current, {
+          periodMs: KERO_LOOP_MS,
+          resetToZero: poseChanged && !resumed,
+        });
+      });
+      return () => window.cancelAnimationFrame(raf);
+    }
+  }, [scenePaused, carePose, reducedMotion]);
+
+  // Trigger sequential petal unfold ONLY for newly recovered blossoms (never replay on revisit)
+  const newlyKeySig = newlyBloomedKeys.join('|');
+  useEffect(() => {
+    if (newlyBloomedKeys.length === 0) return;
+    setBloomingNowKeys((prev) => Array.from(new Set([...prev, ...newlyBloomedKeys])));
+    for (const key of newlyBloomedKeys) {
+      if (bloomTimersRef.current.has(key)) continue;
+      const tid = window.setTimeout(() => {
+        bloomTimersRef.current.delete(key);
+        setBloomingNowKeys((prev) => prev.filter((k) => k !== key));
+        onMarkBlossomSeenRef.current?.(key);
+      }, 950);
+      bloomTimersRef.current.set(key, tid);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [newlyKeySig]);
+
+  // Clean up every timer on unmount
   useEffect(() => {
     return () => {
-      if (poseTimerRef.current !== null) {
-        window.clearTimeout(poseTimerRef.current);
-      }
+      if (poseTimerRef.current !== null) window.clearTimeout(poseTimerRef.current);
+      if (dropletTimerRef.current !== null) window.clearTimeout(dropletTimerRef.current);
+      if (reactTimerRef.current !== null) window.clearTimeout(reactTimerRef.current);
+      rippleTimersRef.current.forEach((tid) => window.clearTimeout(tid));
+      rippleTimersRef.current.clear();
+      bloomTimersRef.current.forEach((tid, key) => {
+        window.clearTimeout(tid);
+        onMarkBlossomSeenRef.current?.(key);
+      });
+      bloomTimersRef.current.clear();
     };
   }, []);
 
-  const schedulePoseReset = () => {
+  const spawnRipple = useCallback(
+    (x: number, y: number, rx = 34, ry = 10.5) => {
+      if (reducedMotion) return;
+      const id = ++rippleIdRef.current;
+      setRipples((prev) => {
+        const next = [...prev, { id, x, y, rx, ry }];
+        if (next.length > MAX_RIPPLES) {
+          const evicted = next.shift();
+          if (evicted) {
+            const oldTid = rippleTimersRef.current.get(evicted.id);
+            if (oldTid !== undefined) {
+              window.clearTimeout(oldTid);
+              rippleTimersRef.current.delete(evicted.id);
+            }
+          }
+        }
+        return next;
+      });
+      const tid = window.setTimeout(() => {
+        rippleTimersRef.current.delete(id);
+        setRipples((prev) => prev.filter((r) => r.id !== id));
+      }, RIPPLE_LIFE_MS);
+      rippleTimersRef.current.set(id, tid);
+    },
+    [reducedMotion]
+  );
+
+  const schedulePoseReset = (actionId: number) => {
     if (poseTimerRef.current !== null) {
       window.clearTimeout(poseTimerRef.current);
     }
     poseTimerRef.current = window.setTimeout(() => {
-      setCarePose('happy');
+      if (careActionIdRef.current === actionId) {
+        setCarePose('idle');
+      }
       poseTimerRef.current = null;
-    }, 3200);
+    }, CARE_RESET_MS);
   };
 
   const signMap = useMemo(() => {
@@ -74,7 +248,6 @@ export const KeroPond: React.FC<KeroPondProps> = ({
 
   const bgItem = WARDROBE_ITEMS.find((i) => i.id === companion.equipped.background);
 
-  // First saved sign becomes the clickable pond seed
   const firstSavedInfo = useMemo(() => {
     const firstKey = companion.saved[0];
     if (!firstKey) return null;
@@ -87,30 +260,84 @@ export const KeroPond: React.FC<KeroPondProps> = ({
 
   const handleFeed = () => {
     playTap();
+    const actionId = ++careActionIdRef.current;
+    if (dropletTimerRef.current !== null) {
+      window.clearTimeout(dropletTimerRef.current);
+      dropletTimerRef.current = null;
+    }
+    if (reactTimerRef.current !== null) {
+      window.clearTimeout(reactTimerRef.current);
+      reactTimerRef.current = null;
+    }
+    setDroplet(null);
+    setReactingBlossomKey(null);
     setCarePose('snack');
     setCareNote(copy.profile.fedMessage);
-    schedulePoseReset();
+    schedulePoseReset(actionId);
     onFeedKero();
   };
 
   const handleWater = () => {
     playTap();
+    const actionId = ++careActionIdRef.current;
     setCarePose('cheer');
-    setRippleTick((n) => n + 1);
     setCareNote(copy.profile.wateredMessage);
-    schedulePoseReset();
+    schedulePoseReset(actionId);
     onWaterPond();
+
+    // Target nearest blossom if any, otherwise open water beside the central lily pad
+    const visibleBlossoms = companion.blossoms.slice(0, BLOSSOM_SPOTS.length);
+    const targetSpot = visibleBlossoms.length > 0 ? BLOSSOM_SPOTS[0] : { x: 205, y: 176 };
+    const targetBlossomKey = visibleBlossoms.length > 0 ? visibleBlossoms[0].key : null;
+
+    if (!reducedMotion) {
+      if (dropletTimerRef.current !== null) window.clearTimeout(dropletTimerRef.current);
+      if (reactTimerRef.current !== null) window.clearTimeout(reactTimerRef.current);
+
+      const dId = ++dropletIdRef.current;
+      setDroplet({ id: dId, x: targetSpot.x, y: targetSpot.y + 4 });
+      dropletTimerRef.current = window.setTimeout(() => {
+        dropletTimerRef.current = null;
+        if (careActionIdRef.current !== actionId) return;
+        setDroplet(null);
+        spawnRipple(targetSpot.x, targetSpot.y + 6, 38, 12);
+        if (targetBlossomKey) {
+          setReactingBlossomKey(targetBlossomKey);
+          reactTimerRef.current = window.setTimeout(() => {
+            reactTimerRef.current = null;
+            setReactingBlossomKey((cur) => (cur === targetBlossomKey ? null : cur));
+          }, 680);
+        }
+      }, DROPLET_IMPACT_MS);
+    }
+  };
+
+  // Tap on open water spawns one local ring in SVG coordinate space without blocking scroll
+  const handleWaterTap = (e: React.MouseEvent<SVGEllipseElement>) => {
+    if (reducedMotion || !svgRef.current) return;
+    const svg = svgRef.current;
+    if (typeof svg.createSVGPoint !== 'function') return;
+    const ctm = svg.getScreenCTM();
+    if (!ctm) return;
+    const pt = svg.createSVGPoint();
+    pt.x = e.clientX;
+    pt.y = e.clientY;
+    const local = pt.matrixTransform(ctm.inverse());
+    spawnRipple(Math.round(local.x), Math.round(local.y), 28, 9);
   };
 
   const worldBgStyle: React.CSSProperties = bgItem?.worldMapImage
     ? {
-        backgroundImage: `linear-gradient(to bottom, rgba(255,253,248,0.35), rgba(242,247,234,0.65)), url(${bgItem.worldMapImage})`,
+        backgroundImage: `linear-gradient(to bottom, rgba(255,253,248,0.34), rgba(242,247,234,0.62)), url(${bgItem.worldMapImage})`,
         backgroundSize: 'cover',
         backgroundPosition: 'center',
       }
     : {
         background: 'linear-gradient(180deg, #E8F5D4 0%, #D9EFC3 48%, #CBE5EE 100%)',
       };
+
+  const viewBox = isWide ? '0 0 540 225' : '70 6 400 214';
+  const visibleBlossoms = companion.blossoms.slice(0, BLOSSOM_SPOTS.length);
 
   return (
     <section
@@ -133,7 +360,7 @@ export const KeroPond: React.FC<KeroPondProps> = ({
             playTap();
             onOpenWardrobe();
           }}
-          className="ks-focus-ring inline-flex min-h-[44px] items-center gap-1.5 rounded-control border-2 border-ks-reward-depth bg-ks-reward-soft px-3 py-1.5 text-sm font-bold text-ks-reward-ink hover:bg-ks-reward"
+          className="ks-focus-ring inline-flex min-h-[48px] items-center gap-1.5 rounded-control border-2 border-ks-reward-depth bg-ks-reward-soft px-3.5 py-2 text-sm font-bold text-ks-reward-ink hover:bg-ks-reward"
         >
           <Sparkles className="h-4 w-4" aria-hidden="true" />
           <span>{copy.profile.wardrobeBtn}</span>
@@ -142,12 +369,17 @@ export const KeroPond: React.FC<KeroPondProps> = ({
 
       {/* Layered Diorama Scene */}
       <div
-        className="relative overflow-hidden rounded-panel border-2 border-ks-border"
+        ref={containerRef}
+        data-scene-paused={scenePaused ? 'true' : 'false'}
+        className={`relative overflow-hidden rounded-panel border-2 border-ks-border ${
+          scenePaused ? 'ks-scene-paused' : ''
+        }`}
         style={worldBgStyle}
       >
         <svg
-          viewBox="0 0 420 225"
-          className="block h-auto w-full"
+          ref={svgRef}
+          viewBox={viewBox}
+          className="block h-auto w-full select-none"
           role="img"
           aria-label={
             uiLanguage === 'en'
@@ -155,181 +387,142 @@ export const KeroPond: React.FC<KeroPondProps> = ({
               : `เคโระนั่งอยู่บนใบบัวกลางสระ พร้อมดอกบัว ${companion.blossoms.length} ดอก`
           }
         >
-          {/* Distant horizon bank */}
-          <defs>
-            <clipPath id="ks-pond-kero-clip">
-              <rect x="148" y="66" width="124" height="124" />
-            </clipPath>
-          </defs>
+          {/* Distant shoreline bank & hills */}
           <path
-            d="M0 112 Q110 92 220 108 T420 102 L420 225 L0 225 Z"
+            d="M0 108 Q92 84 184 104 T368 98 T540 106 L540 225 L0 225 Z"
             fill="#CFE6B3"
-            fillOpacity="0.85"
+            fillOpacity="0.88"
+          />
+          <path
+            d="M0 124 Q130 104 270 118 T540 114 L540 225 L0 225 Z"
+            fill="#C3DF9F"
+            fillOpacity="0.6"
           />
 
-          {/* Pond water basin */}
-          <ellipse cx="210" cy="172" rx="196" ry="52" fill="#A9DCE3" stroke="#7FB8C2" strokeWidth="2.5" />
-          <ellipse cx="210" cy="170" rx="166" ry="38" fill="#BCE7ED" fillOpacity="0.65" />
+          {/* Tablet-wide shoreline accents (visible mainly at >=600px) */}
+          <g aria-hidden="true">
+            <ellipse cx="42" cy="134" rx="18" ry="6" fill="#DCE6CE" stroke="#B6C6A2" strokeWidth="1.5" />
+            <ellipse cx="58" cy="138" rx="9" ry="4" fill="#EEF5E4" stroke="#B6C6A2" strokeWidth="1.2" />
+            <ellipse cx="496" cy="136" rx="20" ry="6.5" fill="#DCE6CE" stroke="#B6C6A2" strokeWidth="1.5" />
+            <ellipse cx="476" cy="142" rx="10" ry="4" fill="#EEF5E4" stroke="#B6C6A2" strokeWidth="1.2" />
+            <path
+              d="M52 132 Q48 106 42 88"
+              stroke="#77A648"
+              strokeWidth="2.8"
+              strokeLinecap="round"
+              fill="none"
+              className={reducedMotion ? undefined : 'ks-reed-sway-2'}
+            />
+            <path
+              d="M490 132 Q495 108 502 90"
+              stroke="#77A648"
+              strokeWidth="2.8"
+              strokeLinecap="round"
+              fill="none"
+              className={reducedMotion ? undefined : 'ks-reed-sway-1'}
+            />
+          </g>
 
-          {/* Ambient landing ripple synced to Kero's bounce */}
-          {!reducedMotion && carePose === 'happy' && (
+          {/* Interactive water basin (tap spawns local ripple; vertical scroll preserved) */}
+          <ellipse
+            cx="270"
+            cy="172"
+            rx="212"
+            ry="52"
+            fill="#A9DCE3"
+            stroke="#7FB8C2"
+            strokeWidth="2.5"
+            data-pond-water="true"
+            onClick={handleWaterTap}
+            style={{ cursor: reducedMotion ? 'default' : 'pointer', touchAction: 'pan-y pinch-zoom' }}
+          />
+          <ellipse
+            cx="270"
+            cy="170"
+            rx="176"
+            ry="38"
+            fill="#BCE7ED"
+            fillOpacity="0.65"
+            pointerEvents="none"
+          />
+
+          {/* Subtle calm distant lily pads */}
+          <g aria-hidden="true" pointerEvents="none" opacity="0.72">
+            <ellipse cx="192" cy="132" rx="16" ry="5" fill="#82B643" />
+            <ellipse cx="348" cy="132" rx="18" ry="5.5" fill="#82B643" />
+          </g>
+
+          {/* Ambient landing ripple synced to Kero's idle 1,920 ms bounce */}
+          {!reducedMotion && carePose === 'idle' && (
             <ellipse
-              cx="210"
-              cy="166"
+              cx="270"
+              cy="167"
               rx="70"
-              ry="21"
+              ry="20"
               fill="none"
               stroke="#FFFFFF"
               strokeWidth="2.5"
+              pointerEvents="none"
               className="ks-pond-ambient-ripple"
             />
           )}
 
-          {/* Pond ripple (from watering) */}
-          {rippleTick > 0 && !reducedMotion && (
+          {/* Local tap / watering ripples (capped at MAX_RIPPLES) */}
+          {ripples.map((r) => (
             <ellipse
-              key={rippleTick}
-              cx="210"
-              cy="168"
-              rx="74"
-              ry="20"
+              key={r.id}
+              cx={r.x}
+              cy={r.y}
+              rx={r.rx}
+              ry={r.ry}
               fill="none"
               stroke="#FFFFFF"
-              strokeWidth="3"
-              className="ks-pond-ripple"
+              strokeWidth="2.6"
+              pointerEvents="none"
+              data-pond-ripple="true"
+              className="ks-pond-tap-ripple"
             />
-          )}
+          ))}
 
-          {/* Central lily pad + pin charm (bobs gently on Kero landing) */}
-          <g className={!reducedMotion && carePose === 'happy' ? 'ks-pond-pad-bob' : undefined}>
-            <ellipse cx="210" cy="166" rx="68" ry="20" fill="#7AC143" stroke="#558E29" strokeWidth="2.5" />
-            <path d="M210 166 L266 154 L254 176 Z" fill="#A9DCE3" />
-            {companion.equipped.pin === 'leaf-pin' && (
-              <g transform="translate(248, 152)">
-                <circle cx="0" cy="0" r="8" fill="#FFFDF8" stroke="#6E9938" strokeWidth="2" />
-                <path d="M-4 3 C-4 -3 3 -5 4 -4 C5 1 2 4 -4 3 Z" fill="#6E9938" />
-              </g>
-            )}
-            {companion.equipped.pin === 'star-pin' && (
-              <g transform="translate(248, 152)">
-                <circle cx="0" cy="0" r="8.5" fill="#FFE394" stroke="#B68B1E" strokeWidth="2" />
-                <path
-                  d="M0 -5 L1.6 -1.5 L5.2 -1 L2.5 1.5 L3.2 5 L0 3.2 L-3.2 5 L-2.5 1.5 L-5.2 -1 L-1.6 -1.5 Z"
-                  fill="#4A3406"
-                />
-              </g>
-            )}
+          {/* Central lily pad with radial vein cue */}
+          <g
+            className={!reducedMotion && carePose === 'idle' ? 'ks-pond-pad-bob' : undefined}
+            pointerEvents="none"
+          >
+            <ellipse
+              cx="270"
+              cy="167"
+              rx="72"
+              ry="20"
+              fill="#7AC143"
+              stroke="#558E29"
+              strokeWidth="2.5"
+            />
+            <path d="M270 167 L330 154 L318 178 Z" fill="#A9DCE3" />
+            <path
+              d="M270 167 L218 164 M270 167 L232 180 M270 167 L270 184 M270 167 L300 180 M270 167 L240 153"
+              stroke="#64A334"
+              strokeWidth="1.2"
+              strokeLinecap="round"
+              opacity="0.55"
+            />
           </g>
 
-          {/* Ground shadow + Real 24-frame Frog Artwork anchored onto central lily pad */}
-          <ellipse
-            cx="204"
-            cy="164"
-            rx="34"
-            ry="7"
-            fill="#2C3424"
-            fillOpacity="0.16"
-            className={!reducedMotion && carePose === 'happy' ? 'ks-kero-shadow-pond' : undefined}
+          {/* Normalized Kero rig with permanent accessory slots across all 3 poses */}
+          <KeroRig
+            variant="pond"
+            pose={carePose}
+            equipped={companion.equipped}
+            reducedMotion={reducedMotion}
+            paused={scenePaused}
+            clipId={clipId}
+            transform="translate(270, 166)"
+            scale={1.08}
           />
-          {!reducedMotion && carePose === 'happy' ? (
-            <g clipPath="url(#ks-pond-kero-clip)">
-              <g className="ks-kero-sprite-track ks-kero-sprite-pond">
-                <image
-                  href="/frogs/sprites/peace-sheet.webp"
-                  x="148"
-                  y="66"
-                  width={124 * 24}
-                  height="124"
-                />
-              </g>
-            </g>
-          ) : (
-            <image
-              href={reducedMotion ? `/frogs/static/${pondSticker}.webp` : `/frogs/${pondSticker}.gif`}
-              x="148"
-              y="66"
-              width="124"
-              height="124"
-              preserveAspectRatio="xMidYMid meet"
-            />
-          )}
 
-          {/* Equipped Accessories (frame-locked to Kero's 1.92s bounce) */}
-          {carePose === 'happy' && companion.equipped.scarf === 'pink-scarf' && (
-            <g transform="translate(202, 148)">
-              <g className={reducedMotion ? undefined : 'ks-kero-scarf-pond'}>
-                <path
-                  d="M-22 0 Q0 9 22 0 Q24 7 0 13 Q-24 7 -22 0 Z"
-                  fill="#F5A7AC"
-                  stroke="#D67D84"
-                  strokeWidth="2"
-                />
-                <path
-                  d="M8 6 L17 20 L8 23 L2 8 Z"
-                  fill="#F5A7AC"
-                  stroke="#D67D84"
-                  strokeWidth="2"
-                  strokeLinejoin="round"
-                />
-              </g>
-            </g>
-          )}
-          {carePose === 'happy' && companion.equipped.scarf === 'leaf-scarf' && (
-            <g transform="translate(202, 148)">
-              <g className={reducedMotion ? undefined : 'ks-kero-scarf-pond'}>
-                <path
-                  d="M-21 0 Q0 8 21 0 Q22 6 0 12 Q-22 6 -21 0 Z"
-                  fill="#6E9938"
-                  stroke="#46681F"
-                  strokeWidth="1.8"
-                />
-                <ellipse
-                  cx="11"
-                  cy="15"
-                  rx="5.5"
-                  ry="8"
-                  transform="rotate(-18 11 15)"
-                  fill="#95C459"
-                  stroke="#46681F"
-                  strokeWidth="1.8"
-                />
-              </g>
-            </g>
-          )}
-          {carePose === 'happy' && companion.equipped.headwear === 'hat-lily' && (
-            <g transform="translate(200, 96)">
-              <g className={reducedMotion ? undefined : 'ks-kero-hat-pond'}>
-                <ellipse cx="0" cy="3" rx="18" ry="6" fill="#6E9938" stroke="#46681F" strokeWidth="1.8" />
-                <path d="M0 3 L10 -2 L3 6 Z" fill="#FFFDF8" />
-              </g>
-            </g>
-          )}
-          {carePose === 'happy' && companion.equipped.headwear === 'hat-sun' && (
-            <g transform="translate(200, 94)">
-              <g className={reducedMotion ? undefined : 'ks-kero-hat-pond'}>
-                <ellipse cx="0" cy="6" rx="24" ry="6" fill="#FFE394" stroke="#B68B1E" strokeWidth="1.8" />
-                <path d="M-13 5 C-12 -5 12 -5 13 5 Z" fill="#FDE8A6" stroke="#B68B1E" strokeWidth="1.8" />
-                <path d="M-12 2 Q0 5 12 2" stroke="#F5A7AC" strokeWidth="3" fill="none" />
-              </g>
-            </g>
-          )}
-          {carePose === 'happy' && companion.equipped.headwear === 'hat-lotus' && (
-            <g transform="translate(200, 95)">
-              <g className={reducedMotion ? undefined : 'ks-kero-hat-pond'}>
-                <path
-                  d="M-10 6 C-13 -4 -4 -7 0 2 C4 -7 13 -4 10 6 Z"
-                  fill="#F5A7AC"
-                  stroke="#C55C65"
-                  strokeWidth="1.8"
-                />
-                <path d="M-5 6 C-5 -6 5 -6 5 6 Z" fill="#FCE8E7" stroke="#C55C65" strokeWidth="1.8" />
-              </g>
-            </g>
-          )}
-
-          {/* Saved-sign seed beside pond */}
+          {/* Saved-sign sprouting seed beside pond */}
           {firstSavedInfo && (
-            <g transform="translate(56, 132)">
+            <g transform="translate(116, 130)" data-pond-seed="true">
               <ellipse cx="0" cy="12" rx="16" ry="6" fill="#82B643" fillOpacity="0.6" />
               <g className={reducedMotion ? undefined : 'ks-reed-sway-2'}>
                 <path d="M0 10 Q-2 -2 -10 -5 Q0 -10 2 2" fill="#6E9938" />
@@ -339,62 +532,168 @@ export const KeroPond: React.FC<KeroPondProps> = ({
             </g>
           )}
 
-          {/* Earned Blossoms rendered in SVG */}
-          {companion.blossoms.slice(0, BLOSSOM_SPOTS.length).map((b, idx) => {
+          {/* Earned Blossoms — sequential petal unfold ONLY for newly recovered signs */}
+          {visibleBlossoms.map((b, idx) => {
             const spot = BLOSSOM_SPOTS[idx];
             const entry = signMap.get(b.signId);
             const label = entry ? getSignPrimaryLabel(entry, b.system) : b.signId;
+            const isUnfolding = !reducedMotion && bloomingNowKeys.includes(b.key);
+            const isWaterReacting = !reducedMotion && reactingBlossomKey === b.key;
+
             return (
-              <g key={b.key} transform={`translate(${spot.x}, ${spot.y})`}>
+              <g
+                key={b.key}
+                transform={`translate(${spot.x}, ${spot.y})`}
+                data-pond-blossom={b.key}
+                data-blossom-unfolding={isUnfolding ? 'true' : 'false'}
+                style={{ cursor: 'pointer' }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  playTap();
+                  onOpenSign(b.signId, b.system);
+                }}
+              >
                 <g className={reducedMotion ? undefined : 'ks-blossom-float'}>
-                  <g className={reducedMotion ? undefined : 'ks-blossom-open'}>
-                    <ellipse cx="0" cy="6" rx="22" ry="8" fill="#6E9938" stroke="#4D7421" strokeWidth="1.5" />
-                    <ellipse cx="-7" cy="-3" rx="6" ry="9" transform="rotate(-24 -7 -3)" fill="#F5A7AC" stroke="#D67D84" strokeWidth="1.5" />
-                    <ellipse cx="7" cy="-3" rx="6" ry="9" transform="rotate(24 7 -3)" fill="#F5A7AC" stroke="#D67D84" strokeWidth="1.5" />
-                    <ellipse cx="0" cy="-5" rx="6.5" ry="10" fill="#FCE8E7" stroke="#D67D84" strokeWidth="1.5" />
-                    <circle cx="0" cy="-2" r="3" fill="#FFE394" />
+                  <g className={isWaterReacting ? 'ks-blossom-water-react' : undefined}>
+                    <ellipse
+                      cx="0"
+                      cy="6"
+                      rx="22"
+                      ry="8"
+                      fill="#6E9938"
+                      stroke="#4D7421"
+                      strokeWidth="1.5"
+                    />
+                    {/* 5 individually pivoted petals unfolding around their base (static position wrapper prevents CSS transform override) */}
+                    <g transform="translate(-10, 4) rotate(-42)">
+                      <g className={isUnfolding ? 'ks-petal-outer-l' : undefined}>
+                        <ellipse cx="0" cy="-6" rx="5.4" ry="8.4" fill="#F5A7AC" stroke="#D67D84" strokeWidth="1.3" />
+                      </g>
+                    </g>
+                    <g transform="translate(10, 4) rotate(42)">
+                      <g className={isUnfolding ? 'ks-petal-outer-r' : undefined}>
+                        <ellipse cx="0" cy="-6" rx="5.4" ry="8.4" fill="#F5A7AC" stroke="#D67D84" strokeWidth="1.3" />
+                      </g>
+                    </g>
+                    <g transform="translate(-5, 3.5) rotate(-20)">
+                      <g className={isUnfolding ? 'ks-petal-mid-l' : undefined}>
+                        <ellipse cx="0" cy="-7" rx="5.6" ry="9" fill="#F9C1C5" stroke="#D67D84" strokeWidth="1.3" />
+                      </g>
+                    </g>
+                    <g transform="translate(5, 3.5) rotate(20)">
+                      <g className={isUnfolding ? 'ks-petal-mid-r' : undefined}>
+                        <ellipse cx="0" cy="-7" rx="5.6" ry="9" fill="#F9C1C5" stroke="#D67D84" strokeWidth="1.3" />
+                      </g>
+                    </g>
+                    <g transform="translate(0, 3.5)">
+                      <g className={isUnfolding ? 'ks-petal-center' : undefined}>
+                        <ellipse cx="0" cy="-9" rx="6.2" ry="9.6" fill="#FCE8E7" stroke="#D67D84" strokeWidth="1.4" />
+                      </g>
+                    </g>
+                    <circle
+                      cx="0"
+                      cy="-1.5"
+                      r="3.2"
+                      fill="#FFE394"
+                      stroke="#B68B1E"
+                      strokeWidth="0.9"
+                      className={isUnfolding ? 'ks-blossom-core-pop' : undefined}
+                    />
                   </g>
-                  <rect x="-30" y="13" width="60" height="16" rx="8" fill="#FFFDF8" fillOpacity="0.95" stroke="#DCE6CE" />
-                  <text
-                    x="0"
-                    y="24"
-                    textAnchor="middle"
-                    fontSize="9.5"
-                    fontWeight="700"
-                    fill="#2C3424"
-                  >
-                    {label.slice(0, 10)}
-                  </text>
+                  <g className={isUnfolding ? 'ks-blossom-label-reveal' : undefined}>
+                    <rect
+                      x="-28"
+                      y="12"
+                      width="56"
+                      height="16"
+                      rx="8"
+                      fill="#FFFDF8"
+                      fillOpacity="0.96"
+                      stroke="#DCE6CE"
+                    />
+                    <text
+                      x="0"
+                      y="23"
+                      textAnchor="middle"
+                      fontSize="9"
+                      fontWeight="700"
+                      fill="#2C3424"
+                    >
+                      {label.slice(0, 10)}
+                    </text>
+                  </g>
                 </g>
               </g>
             );
           })}
 
+          {/* Watering droplet landing arc */}
+          {droplet && !reducedMotion && (
+            <g key={droplet.id} transform={`translate(${droplet.x}, ${droplet.y})`} pointerEvents="none">
+              <path
+                d="M0 -10 C-4 -3 -5 1 0 3 C5 1 4 -3 0 -10 Z"
+                fill="#56C1D6"
+                stroke="#1E7B8C"
+                strokeWidth="1.2"
+                className="ks-pond-droplet"
+              />
+            </g>
+          )}
+
           {/* Foreground reeds */}
-          <path
-            d="M16 225 Q22 182 14 152"
-            stroke="#5A8C33"
-            strokeWidth="4"
-            strokeLinecap="round"
-            fill="none"
-            className={reducedMotion ? undefined : 'ks-reed-sway-1'}
-          />
-          <path
-            d="M26 225 Q32 192 38 164"
-            stroke="#6E9938"
-            strokeWidth="3.5"
-            strokeLinecap="round"
-            fill="none"
-            className={reducedMotion ? undefined : 'ks-reed-sway-2'}
-          />
-          <path
-            d="M400 225 Q394 185 402 154"
-            stroke="#5A8C33"
-            strokeWidth="4"
-            strokeLinecap="round"
-            fill="none"
-            className={reducedMotion ? undefined : 'ks-reed-sway-3'}
-          />
+          <g pointerEvents="none">
+            <path
+              d="M84 225 Q90 182 82 148"
+              stroke="#5A8C33"
+              strokeWidth="4"
+              strokeLinecap="round"
+              fill="none"
+              className={reducedMotion ? undefined : 'ks-reed-sway-1'}
+            />
+            <path
+              d="M94 225 Q100 192 106 164"
+              stroke="#6E9938"
+              strokeWidth="3.5"
+              strokeLinecap="round"
+              fill="none"
+              className={reducedMotion ? undefined : 'ks-reed-sway-2'}
+            />
+            <path
+              d="M446 225 Q440 182 448 148"
+              stroke="#5A8C33"
+              strokeWidth="4"
+              strokeLinecap="round"
+              fill="none"
+              className={reducedMotion ? undefined : 'ks-reed-sway-3'}
+            />
+            <path
+              d="M456 225 Q462 194 468 166"
+              stroke="#6E9938"
+              strokeWidth="3.2"
+              strokeLinecap="round"
+              fill="none"
+              className={reducedMotion ? undefined : 'ks-reed-sway-1'}
+            />
+          </g>
+
+          {/* Authored resting/gliding dragonfly away from Kero's face & labels */}
+          <g
+            aria-hidden="true"
+            pointerEvents="none"
+            className="ks-dragonfly"
+            style={
+              reducedMotion
+                ? { transform: 'translate(446px, 98px) scaleX(-1)' }
+                : undefined
+            }
+          >
+            <g className={reducedMotion ? undefined : 'ks-dragonfly-wing'}>
+              <ellipse cx="-2" cy="-5" rx="8" ry="2.6" transform="rotate(-18 -2 -5)" fill="#E6F8FA" fillOpacity="0.88" stroke="#5EA9B5" strokeWidth="0.9" />
+              <ellipse cx="4" cy="-4.5" rx="6.5" ry="2.2" transform="rotate(-32 4 -4.5)" fill="#E6F8FA" fillOpacity="0.82" stroke="#5EA9B5" strokeWidth="0.8" />
+            </g>
+            <line x1="-8" y1="0" x2="7" y2="0" stroke="#3B7A85" strokeWidth="2.2" strokeLinecap="round" />
+            <circle cx="8" cy="0" r="2.6" fill="#56B6C4" stroke="#2D626B" strokeWidth="0.9" />
+          </g>
         </svg>
       </div>
 
@@ -445,7 +744,7 @@ export const KeroPond: React.FC<KeroPondProps> = ({
                     <button
                       type="button"
                       onClick={() => onOpenSign(b.signId, b.system)}
-                      className="ks-focus-ring inline-flex min-h-[44px] items-center gap-1.5 rounded-control border-2 border-ks-correction-depth bg-ks-correction-soft px-3 py-1.5 text-sm font-bold text-ks-correction-ink hover:bg-ks-correction"
+                      className="ks-focus-ring inline-flex min-h-[48px] items-center gap-1.5 rounded-control border-2 border-ks-correction-depth bg-ks-correction-soft px-3 py-1.5 text-sm font-bold text-ks-correction-ink hover:bg-ks-correction"
                     >
                       <Flower2 className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>{getSignPrimaryLabel(entry, b.system)}</span>
@@ -462,7 +761,7 @@ export const KeroPond: React.FC<KeroPondProps> = ({
             <button
               type="button"
               onClick={() => onOpenSign(firstSavedInfo.entry.id, firstSavedInfo.system)}
-              className="ks-focus-ring inline-flex min-h-[40px] items-center gap-2 rounded-lg px-1 text-left text-sm font-bold text-ks-ink hover:underline"
+              className="ks-focus-ring inline-flex min-h-[48px] items-center gap-2 rounded-lg px-1 text-left text-sm font-bold text-ks-ink hover:underline"
             >
               <Bookmark className="h-4 w-4 text-ks-primary-depth" aria-hidden="true" />
               <span>
@@ -478,7 +777,7 @@ export const KeroPond: React.FC<KeroPondProps> = ({
                 playTap();
                 onRemoveSavedSign(firstSavedInfo.system, firstSavedInfo.entry.id);
               }}
-              className="ks-focus-ring inline-flex min-h-[40px] items-center gap-1 rounded-control px-2.5 text-xs font-bold text-ks-ink-secondary hover:bg-ks-border"
+              className="ks-focus-ring inline-flex min-h-[48px] items-center gap-1 rounded-control px-2.5 text-xs font-bold text-ks-ink-secondary hover:bg-ks-border"
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{uiLanguage === 'en' ? 'Remove' : 'เอาออก'}</span>

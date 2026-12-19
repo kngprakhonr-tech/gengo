@@ -17,7 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { SIGN_ENTRIES } from '../data/signData';
-import { CompanionState, selectDueReviews } from '../state/companionStore';
+import { CompanionState, selectDueReviews, WARDROBE_ITEMS, WardrobeSlot } from '../state/companionStore';
 import {
   PlaybackSpeed,
   PracticeLaunchContext,
@@ -34,6 +34,7 @@ import { ActionButton } from './ActionButton';
 import { ChoiceGroup } from './ChoiceGroup';
 import { FrogSticker, FrogStickerName } from './FrogSticker';
 import { SignStage } from './SignStage';
+import { WorldSceneOverlay } from './WorldSceneOverlay';
 
 const LEVEL_TITLES_EN: Record<number, string> = {
   1: 'Foundations',
@@ -459,6 +460,19 @@ const SCENARIO_PACKS: ScenarioPack[] = [
   },
 ];
 
+export interface LessonCompletionOutcome {
+  firstTime: boolean;
+  unlockedNow: string[];
+  worldCompletedLevel: number | null;
+  unlockedBackdropId: string | null;
+}
+
+export interface ChestClaimOutcome {
+  claimed: boolean;
+  bonusGems: number;
+  unlockedNow: string[];
+}
+
 interface DuoLearnViewProps {
   signSystem: SignSystem;
   uiLanguage: UiLanguage;
@@ -476,11 +490,12 @@ interface DuoLearnViewProps {
   onExpandedLevelChange?: (lvl: number) => void;
   triggerReviewNonce?: number;
   onLoseHeart: () => void;
-  onCompleteLesson: (lessonId: string, xp: number, gems: number) => void;
-  onClaimChest: (level: number, gems: number) => void;
+  onCompleteLesson: (lessonId: string, xp: number, gems: number) => LessonCompletionOutcome;
+  onClaimChest: (level: number, gems: number) => ChestClaimOutcome;
   onToggleSaveSign: (system: SignSystem, signId: string) => void;
   onRecordQuizOutcome: (opts: { system: SignSystem; signId: string; correct: boolean }) => {
     blossomAdded: boolean;
+    blossomKey?: string | null;
     unlockedNow: string[];
   };
   onSaveResume: (system: SignSystem, lessonId: string, signId: string, stepIdx: number) => void;
@@ -488,6 +503,7 @@ interface DuoLearnViewProps {
   onGoToPractice: (ctx: PracticeLaunchContext) => void;
   onOpenSavedDictionary: () => void;
   onOpenPond?: () => void;
+  onOpenWardrobe?: (initialSlot?: WardrobeSlot) => void;
   onImmersiveChange?: (immersive: boolean) => void;
 }
 
@@ -522,6 +538,7 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
   onGoToPractice,
   onOpenSavedDictionary,
   onOpenPond,
+  onOpenWardrobe,
   onImmersiveChange,
 }) => {
   const copy = getUiCopy(uiLanguage);
@@ -600,7 +617,45 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
   const [finished, setFinished] = useState(false);
   const [sessionBlossomSign, setSessionBlossomSign] = useState<string | null>(null);
   const [sessionCompletedFirstTime, setSessionCompletedFirstTime] = useState(false);
+  const [sessionUnlockedIds, setSessionUnlockedIds] = useState<string[]>([]);
+  const [sessionWorldBackdropId, setSessionWorldBackdropId] = useState<string | null>(null);
+  const [sessionWorldCompletedLvl, setSessionWorldCompletedLvl] = useState<number | null>(null);
   const [speechNotice, setSpeechNotice] = useState<string | null>(null);
+  const [celebrationSkipped, setCelebrationSkipped] = useState(false);
+  const [chestCelebration, setChestCelebration] = useState<{
+    level: number;
+    gems: number;
+    unlockedIds: string[];
+  } | null>(null);
+  const [recentCompletedNode, setRecentCompletedNode] = useState<{
+    level: number;
+    index: number;
+  } | null>(null);
+  const [pendingMapHop, setPendingMapHop] = useState<{
+    level: number;
+    fromNodeId: string;
+    toKind: 'node' | 'chest' | 'world-done';
+    toNodeId?: string;
+    nonce: number;
+  } | null>(null);
+  const [activeHopTarget, setActiveHopTarget] = useState<string | null>(null);
+
+  const sessionFinishedRef = useRef(false);
+  const hopNonceRef = useRef(0);
+  const levelMapRefs = useRef<Record<number, HTMLDivElement | null>>({});
+  const nodeBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const chestBtnRefs = useRef<Record<number, HTMLButtonElement | null>>({});
+  const hopSpriteRef = useRef<HTMLDivElement | null>(null);
+  const hopShadowRef = useRef<HTMLDivElement | null>(null);
+  const chestTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (chestTimerRef.current !== null) {
+        window.clearTimeout(chestTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (sessionBody.current) sessionBody.current.scrollTop = 0;
@@ -660,8 +715,13 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
     setInRetryRound(false);
     setRetryQueueIdx(0);
     setFinished(false);
+    sessionFinishedRef.current = false;
     setSessionBlossomSign(null);
     setSessionCompletedFirstTime(false);
+    setSessionUnlockedIds([]);
+    setSessionWorldBackdropId(null);
+    setSessionWorldCompletedLvl(null);
+    setCelebrationSkipped(false);
     setSpeechNotice(null);
 
     const firstSignId = node.signIds[Math.min(initialStep, node.signIds.length - 1)] ?? node.signIds[0];
@@ -689,8 +749,13 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
     setInRetryRound(false);
     setRetryQueueIdx(0);
     setFinished(false);
+    sessionFinishedRef.current = false;
     setSessionBlossomSign(null);
     setSessionCompletedFirstTime(false);
+    setSessionUnlockedIds([]);
+    setSessionWorldBackdropId(null);
+    setSessionWorldCompletedLvl(null);
+    setCelebrationSkipped(false);
     setSpeechNotice(null);
   };
 
@@ -712,8 +777,13 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
     setInRetryRound(false);
     setRetryQueueIdx(0);
     setFinished(false);
+    sessionFinishedRef.current = false;
     setSessionBlossomSign(null);
     setSessionCompletedFirstTime(false);
+    setSessionUnlockedIds([]);
+    setSessionWorldBackdropId(null);
+    setSessionWorldCompletedLvl(null);
+    setCelebrationSkipped(false);
     setSpeechNotice(null);
   };
 
@@ -874,6 +944,11 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
       if (outcome.blossomAdded) {
         setSessionBlossomSign(getSignPrimaryLabel(target, signSystem));
       }
+      if (outcome.unlockedNow && outcome.unlockedNow.length > 0) {
+        setSessionUnlockedIds((prev) =>
+          Array.from(new Set([...prev, ...outcome.unlockedNow]))
+        );
+      }
     } else {
       playWrong();
       setQuizStatus('wrong');
@@ -893,15 +968,172 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
   };
 
   const finishActiveSession = () => {
+    if (sessionFinishedRef.current) return;
+    sessionFinishedRef.current = true;
     playWin();
     if (session?.kind === 'lesson') {
-      const firstTime = !completedLessons.includes(session.node.id);
-      setSessionCompletedFirstTime(firstTime);
-      onCompleteLesson(session.node.id, session.node.xp, session.node.gems);
+      const outcome = onCompleteLesson(session.node.id, session.node.xp, session.node.gems);
+      setSessionCompletedFirstTime(outcome.firstTime);
+      setSessionUnlockedIds((prev) =>
+        Array.from(new Set([...prev, ...outcome.unlockedNow]))
+      );
+      setSessionWorldBackdropId(outcome.unlockedBackdropId);
+      setSessionWorldCompletedLvl(outcome.worldCompletedLevel);
       onClearResume(signSystem);
+
+      const lvl = CURRICULUM_LEVELS.find((l) => l.level === session.levelNum);
+      if (lvl) {
+        const idx = lvl.lessons.findIndex((n) => n.id === session.node.id);
+        if (idx >= 0) {
+          setRecentCompletedNode({ level: lvl.level, index: idx });
+          const nextNode = lvl.lessons[idx + 1];
+          setPendingMapHop({
+            level: lvl.level,
+            fromNodeId: session.node.id,
+            toKind: nextNode ? 'node' : 'chest',
+            toNodeId: nextNode?.id,
+            nonce: ++hopNonceRef.current,
+          });
+        }
+      }
     }
     setFinished(true);
   };
+
+  // Run Kero's measured layout-coordinate arc hop on returning to the expanded map.
+  // Cancels cleanly on user scroll, resize unmount, or reduced motion.
+  useEffect(() => {
+    if (!pendingMapHop || session !== null || viewMode !== 'map') return;
+    if (expandedLevel !== pendingMapHop.level) return;
+
+    const mapEl = levelMapRefs.current[pendingMapHop.level];
+    const fromEl = nodeBtnRefs.current[pendingMapHop.fromNodeId];
+    const toEl =
+      pendingMapHop.toKind === 'node' && pendingMapHop.toNodeId
+        ? nodeBtnRefs.current[pendingMapHop.toNodeId]
+        : chestBtnRefs.current[pendingMapHop.level];
+
+    if (!mapEl || !fromEl || !toEl) {
+      setPendingMapHop(null);
+      return;
+    }
+
+    const targetKey =
+      pendingMapHop.toKind === 'node' && pendingMapHop.toNodeId
+        ? `node:${pendingMapHop.toNodeId}`
+        : `chest:${pendingMapHop.level}`;
+
+    if (reducedMotion) {
+      setActiveHopTarget(targetKey);
+      const t = window.setTimeout(() => setActiveHopTarget(null), 900);
+      setPendingMapHop(null);
+      return () => window.clearTimeout(t);
+    }
+
+    const measure = () => {
+      const mRect = mapEl.getBoundingClientRect();
+      const fRect = fromEl.getBoundingClientRect();
+      const tRect = toEl.getBoundingClientRect();
+      return {
+        fx: fRect.left - mRect.left + fRect.width / 2,
+        fy: fRect.top - mRect.top + fRect.height / 2,
+        tx: tRect.left - mRect.left + tRect.width / 2,
+        ty: tRect.top - mRect.top + tRect.height / 2,
+      };
+    };
+
+    let coords = measure();
+    let rafId = 0;
+    let settled = false;
+    const startTs = performance.now();
+    const duration = 920;
+    const scrollParent = document.getElementById('ks-main-content');
+
+    const cleanup = () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', onResize);
+      scrollParent?.removeEventListener('scroll', onUserScroll);
+    };
+
+    const finish = (showPulse: boolean) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (showPulse) {
+        setActiveHopTarget(targetKey);
+        window.setTimeout(() => setActiveHopTarget((c) => (c === targetKey ? null : c)), 800);
+      }
+      setPendingMapHop(null);
+    };
+
+    const onResize = () => {
+      coords = measure();
+    };
+    const onUserScroll = () => finish(false);
+
+    window.addEventListener('resize', onResize);
+    scrollParent?.addEventListener('scroll', onUserScroll, { passive: true });
+
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - startTs) / duration);
+      const sprite = hopSpriteRef.current;
+      const shadow = hopShadowRef.current;
+      if (!sprite || !shadow) {
+        rafId = window.requestAnimationFrame(tick);
+        return;
+      }
+
+      let x = coords.fx;
+      let y = coords.fy;
+      let sx = 1;
+      let sy = 1;
+      let shadowScale = 1;
+      let shadowOpacity = 0.28;
+
+      if (p < 0.18) {
+        // Planted crouch squash
+        const k = p / 0.18;
+        sx = 1 + 0.12 * Math.sin(k * Math.PI * 0.5);
+        sy = 1 - 0.14 * Math.sin(k * Math.PI * 0.5);
+        y = coords.fy + 4 * k;
+      } else if (p < 0.8) {
+        // Quadratic Bezier arc hop
+        const t = (p - 0.18) / 0.62;
+        const midX = (coords.fx + coords.tx) / 2;
+        const midY = Math.min(coords.fy, coords.ty) - 52;
+        const u = 1 - t;
+        x = u * u * coords.fx + 2 * u * t * midX + t * t * coords.tx;
+        y = u * u * coords.fy + 2 * u * t * midY + t * t * coords.ty;
+        const heightFactor = Math.sin(t * Math.PI);
+        sx = 0.94;
+        sy = 1.07;
+        shadowScale = 1 - heightFactor * 0.42;
+        shadowOpacity = 0.26 - heightFactor * 0.14;
+      } else {
+        // Soft landing settle
+        const t = (p - 0.8) / 0.2;
+        const bounce = Math.sin(t * Math.PI);
+        x = coords.tx;
+        y = coords.ty + bounce * 3;
+        sx = 1 + bounce * 0.12;
+        sy = 1 - bounce * 0.12;
+        shadowScale = 1 + bounce * 0.12;
+      }
+
+      sprite.style.transform = `translate3d(${Math.round(x - 24)}px, ${Math.round(y - 38)}px, 0) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
+      shadow.style.transform = `translate3d(${Math.round(x - 20)}px, ${Math.round(coords.fy + (coords.ty - coords.fy) * Math.min(1, Math.max(0, (p - 0.18) / 0.62)) + 16)}px, 0) scale(${shadowScale.toFixed(3)}, 1)`;
+      shadow.style.opacity = shadowOpacity.toFixed(2);
+
+      if (p < 1) {
+        rafId = window.requestAnimationFrame(tick);
+      } else {
+        finish(true);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return cleanup;
+  }, [pendingMapHop, session, viewMode, expandedLevel, reducedMotion]);
 
   const handleAdvanceAfterQuiz = () => {
     if (!session) return;
@@ -1045,14 +1277,67 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
           {/* Session Body */}
           <div ref={sessionBody} className="mt-4 min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4">
             {finished ? (
-              <div className="ks-pane-enter flex flex-col items-center rounded-panel border-2 border-ks-border bg-ks-surface p-6 text-center">
-                <FrogSticker
-                  name={sessionBlossomSign ? 'heart-beam' : 'hero'}
-                  size={120}
-                  preferStatic={false}
-                  reducedMotion={reducedMotion}
-                  className="ks-hop-reward"
-                />
+              <div className="flex flex-col items-center rounded-panel border-2 border-ks-border bg-ks-surface p-6 text-center ks-step-enter">
+                {/* Earned Celebration Vignette: pad compresses, Kero hops, shadow contracts, unlocked badge appears */}
+                {sessionCompletedFirstTime && !celebrationSkipped && !reducedMotion && session.kind === 'lesson' ? (
+                  <div className="relative flex w-full max-w-xs flex-col items-center">
+                    <svg viewBox="0 0 240 124" className="h-auto w-56" aria-hidden="true">
+                      <ellipse cx="120" cy="96" rx="92" ry="20" fill="#BCE7ED" fillOpacity="0.8" />
+                      <ellipse
+                        cx="120"
+                        cy="94"
+                        rx="64"
+                        ry="15"
+                        fill="none"
+                        stroke="#FFFFFF"
+                        strokeWidth="3"
+                        className="ks-pond-tap-ripple"
+                      />
+                      <g className="ks-celebration-pad">
+                        <ellipse cx="120" cy="93" rx="60" ry="14" fill="#7AC143" stroke="#558E29" strokeWidth="2.5" />
+                        <path d="M120 93 L168 83 L156 102 Z" fill="#BCE7ED" />
+                      </g>
+                      <ellipse cx="120" cy="92" rx="28" ry="5.5" fill="#2C3424" fillOpacity="0.18" className="ks-kero-shadow-pond ks-kero-anim-shadow-idle" />
+                    </svg>
+                    <div className="-mt-28 mb-2">
+                      <FrogSticker
+                        name={sessionBlossomSign ? 'heart-beam' : 'hero'}
+                        size={104}
+                        preferStatic={false}
+                        reducedMotion={false}
+                        className="ks-hop-reward"
+                      />
+                    </div>
+                    {sessionUnlockedIds.length > 0 && (
+                      <div className="ks-celebration-pin inline-flex items-center gap-1.5 rounded-full border-2 border-ks-reward-depth bg-ks-reward px-3.5 py-1 text-xs font-bold text-ks-reward-ink shadow-sm">
+                        <span>
+                          {uiLanguage === 'en' ? 'Unlocked:' : 'ปลดล็อกใหม่:'}{' '}
+                          {sessionUnlockedIds
+                            .map((id) => {
+                              const def = WARDROBE_ITEMS.find((i) => i.id === id);
+                              return def ? (uiLanguage === 'en' ? def.nameEn : def.nameTh) : id;
+                            })
+                            .join(', ')}
+                        </span>
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setCelebrationSkipped(true)}
+                      className="ks-focus-ring mt-2 min-h-[36px] rounded-control px-3 text-xs font-bold text-ks-ink-secondary hover:bg-ks-surface-subtle"
+                    >
+                      {uiLanguage === 'en' ? 'Skip animation' : 'ข้ามแอนิเมชัน'}
+                    </button>
+                  </div>
+                ) : (
+                  <FrogSticker
+                    name={sessionBlossomSign ? 'heart-beam' : 'hero'}
+                    size={120}
+                    preferStatic={false}
+                    reducedMotion={reducedMotion}
+                    className={reducedMotion ? undefined : 'ks-hop-reward'}
+                  />
+                )}
 
                 <h1 className="mt-3 text-2xl font-bold text-ks-ink">
                   {session.kind === 'review'
@@ -1069,8 +1354,14 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
                 </h1>
 
                 {sessionBlossomSign && (
-                  <div className="mt-3 flex items-center gap-2 rounded-control border-2 border-ks-primary-depth bg-ks-primary-soft px-4 py-2.5 text-sm font-bold text-ks-ink">
-                    <Flower2 className="h-5 w-5 text-ks-correction-ink" aria-hidden="true" />
+                  <div className="mt-3 flex items-center gap-2.5 rounded-control border-2 border-ks-primary-depth bg-ks-primary-soft px-4 py-2.5 text-sm font-bold text-ks-ink">
+                    <svg viewBox="0 0 40 34" className="h-8 w-9 shrink-0" aria-hidden="true">
+                      <ellipse cx="20" cy="27" rx="15" ry="5" fill="#6E9938" />
+                      <ellipse cx="11" cy="19" rx="4.5" ry="7" transform="rotate(-38 11 21)" fill="#F5A7AC" stroke="#D67D84" strokeWidth="1" className={reducedMotion ? undefined : 'ks-petal-outer-l'} />
+                      <ellipse cx="29" cy="19" rx="4.5" ry="7" transform="rotate(38 29 21)" fill="#F5A7AC" stroke="#D67D84" strokeWidth="1" className={reducedMotion ? undefined : 'ks-petal-outer-r'} />
+                      <ellipse cx="20" cy="16" rx="5.2" ry="8.5" fill="#FCE8E7" stroke="#D67D84" strokeWidth="1.2" className={reducedMotion ? undefined : 'ks-petal-center'} />
+                      <circle cx="20" cy="20" r="2.8" fill="#FFE394" className={reducedMotion ? undefined : 'ks-blossom-core-pop'} />
+                    </svg>
                     <span>
                       {uiLanguage === 'en'
                         ? `A lotus blossom opened for "${sessionBlossomSign}" at Kero's pond.`
@@ -1078,6 +1369,64 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
                     </span>
                   </div>
                 )}
+
+                {/* Unlocked items summary (persistent actual unlocks for lessons and reviews) */}
+                {sessionUnlockedIds.length > 0 &&
+                  (session.kind !== 'lesson' ||
+                    !sessionCompletedFirstTime ||
+                    celebrationSkipped ||
+                    reducedMotion) && (
+                    <div className="mt-3 rounded-control border-2 border-ks-reward-depth bg-ks-reward-soft px-4 py-2 text-sm font-bold text-ks-reward-ink">
+                      {uiLanguage === 'en' ? 'Unlocked:' : 'ปลดล็อกใหม่:'}{' '}
+                      {sessionUnlockedIds
+                        .map((id) => {
+                          const def = WARDROBE_ITEMS.find((i) => i.id === id);
+                          return def ? (uiLanguage === 'en' ? def.nameEn : def.nameTh) : id;
+                        })
+                        .join(', ')}
+                    </div>
+                  )}
+
+                {/* World Completed Backdrop Reveal Card */}
+                {sessionWorldBackdropId && (() => {
+                  const bd = WARDROBE_ITEMS.find((i) => i.id === sessionWorldBackdropId);
+                  if (!bd) return null;
+                  return (
+                    <div className="mt-4 w-full max-w-sm overflow-hidden rounded-panel border-2 border-ks-reward-depth bg-ks-reward-soft text-left">
+                      {bd.worldMapImage && (
+                        <img
+                          src={bd.worldMapImage}
+                          alt={uiLanguage === 'en' ? bd.nameEn : bd.nameTh}
+                          width={384}
+                          height={96}
+                          className="h-24 w-full object-cover"
+                        />
+                      )}
+                      <div className="space-y-2 p-3.5">
+                        <div className="text-xs font-bold text-ks-reward-ink">
+                          {uiLanguage === 'en'
+                            ? `World LV ${sessionWorldCompletedLvl} complete!`
+                            : `ผ่านทุกบทใน LV ${sessionWorldCompletedLvl} แล้ว`}
+                        </div>
+                        <div className="text-base font-bold text-ks-ink">
+                          {uiLanguage === 'en' ? bd.nameEn : bd.nameTh}
+                        </div>
+                        {onOpenWardrobe && (
+                          <ActionButton
+                            variant="reward"
+                            fullWidth
+                            onClick={() => {
+                              closeSession();
+                              onOpenWardrobe('background');
+                            }}
+                          >
+                            {uiLanguage === 'en' ? 'Open wardrobe backdrop' : 'เปิดตู้เสื้อผ้าเปลี่ยนฉาก'}
+                          </ActionButton>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {session.kind === 'lesson' && (
                   <div className="mt-4 grid w-full max-w-sm grid-cols-2 gap-3">
@@ -1091,6 +1440,20 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
                     </div>
                   </div>
                 )}
+
+                {session.kind === 'lesson' && (() => {
+                  const lvl = CURRICULUM_LEVELS.find((l) => l.level === session.levelNum);
+                  const idx = lvl ? lvl.lessons.findIndex((n) => n.id === session.node.id) : -1;
+                  const nextNode = lvl && idx >= 0 ? lvl.lessons[idx + 1] : undefined;
+                  if (!nextNode) return null;
+                  return (
+                    <p className="mt-3 text-sm font-bold text-ks-ink-secondary">
+                      {uiLanguage === 'en'
+                        ? `Next lesson: ${lessonTitleFor(nextNode)}`
+                        : `บทถัดไป: ${lessonTitleFor(nextNode)}`}
+                    </p>
+                  );
+                })()}
 
                 <div className="mt-6 flex w-full max-w-sm flex-col gap-2.5">
                   {sessionBlossomSign && onOpenPond && (
@@ -1134,7 +1497,10 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
                 </div>
               </div>
             ) : isQuizStep && quizRound ? (
-              <div className="ks-pane-enter space-y-4 rounded-panel border-2 border-ks-border bg-ks-surface p-5">
+              <div
+                key={`quiz-${stepIdx}-${inRetryRound ? `r-${retryQueueIdx}` : 'm'}`}
+                className="ks-step-enter space-y-4 rounded-panel border-2 border-ks-border bg-ks-surface p-5"
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <span className="text-xs font-bold text-ks-ink-secondary">
@@ -1285,7 +1651,10 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
                 </div>
               </div>
             ) : activeObserveSign ? (
-              <div className="ks-pane-enter space-y-4 rounded-panel border-2 border-ks-border bg-ks-surface p-5">
+              <div
+                key={`obs-${stepIdx}-${activeObserveSign.id}`}
+                className="ks-step-enter space-y-4 rounded-panel border-2 border-ks-border bg-ks-surface p-5"
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <span className="text-xs font-bold text-ks-ink-secondary">
@@ -1772,6 +2141,9 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
 
                     {isOpen && (
                       <div
+                        ref={(el) => {
+                          levelMapRefs.current[lvl.level] = el;
+                        }}
                         className="relative overflow-hidden px-4 py-5 md600:py-7"
                         style={{
                           backgroundImage: `url(${lvl.mapImage})`,
@@ -1779,16 +2151,61 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
                           backgroundPosition: 'center',
                         }}
                       >
+                        <WorldSceneOverlay
+                          level={lvl.level}
+                          completedNodeIndices={lvl.lessons
+                            .map((n, i) => (completedLessons.includes(n.id) ? i : -1))
+                            .filter((i) => i >= 0)}
+                          recentCompletedIndex={
+                            recentCompletedNode?.level === lvl.level
+                              ? recentCompletedNode.index
+                              : null
+                          }
+                          totalNodes={lvl.lessons.length}
+                          reducedMotion={reducedMotion}
+                          paused={Boolean(session) || viewMode !== 'map'}
+                        />
+
+                        {/* Kero arc-hop actor moving across real layout coordinates after completion */}
+                        {pendingMapHop && pendingMapHop.level === lvl.level && !reducedMotion && (
+                          <>
+                            <div
+                              ref={hopShadowRef}
+                              aria-hidden="true"
+                              className="pointer-events-none absolute top-0 left-0 z-20 h-3 w-10 rounded-full bg-[#2C3424]"
+                              style={{ opacity: 0.2 }}
+                            />
+                            <div
+                              ref={hopSpriteRef}
+                              aria-hidden="true"
+                              data-kero-map-hop="true"
+                              className="pointer-events-none absolute top-0 left-0 z-30"
+                            >
+                              <FrogSticker name="hero" size={48} preferStatic decorative />
+                            </div>
+                          </>
+                        )}
+
                         <div className="relative z-10 flex flex-col items-center gap-4 md600:gap-5">
                           {lvl.lessons.map((node) => {
                             const isDone = completedLessons.includes(node.id);
                             const isSelected = selectedInspectorLessonId === node.id;
+                            const isHopDest = activeHopTarget === `node:${node.id}`;
                             return (
                               <div
                                 key={node.id}
-                                className={`flex flex-col items-center ${node.offsetClass}`}
+                                className={`relative flex flex-col items-center ${node.offsetClass}`}
                               >
+                                {isHopDest && !reducedMotion && (
+                                  <span
+                                    aria-hidden="true"
+                                    className="ks-node-pulse pointer-events-none absolute -inset-1 h-[72px] w-[72px] rounded-full border-4 border-ks-reward md600:h-[88px] md600:w-[88px]"
+                                  />
+                                )}
                                 <button
+                                  ref={(el) => {
+                                    nodeBtnRefs.current[node.id] = el;
+                                  }}
                                   type="button"
                                   onClick={(e) => {
                                     setSelectedInspectorLessonId(node.id);
@@ -1820,16 +2237,67 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
                             );
                           })}
 
-                          {/* End-of-Level Chest */}
-                          <div className="pt-1 text-center">
+                          {/* End-of-Level Chest with hinged SVG lid & glow */}
+                          <div className="relative flex flex-col items-center gap-2 pt-2 text-center">
+                            <div className="relative flex h-14 w-16 items-center justify-center" aria-hidden="true">
+                              {chestCelebration?.level === lvl.level && !reducedMotion && (
+                                <span className="ks-chest-glow absolute inset-0 rounded-full bg-ks-reward" />
+                              )}
+                              <svg viewBox="0 0 64 52" className="relative h-14 w-16 overflow-visible">
+                                {/* Chest Base */}
+                                <rect x="8" y="22" width="48" height="24" rx="4" fill={chestClaimed ? '#C9B182' : '#D8A348'} stroke="#6B4712" strokeWidth="2.5" />
+                                <rect x="27" y="22" width="10" height="24" fill="#FFE394" stroke="#6B4712" strokeWidth="1.5" />
+                                <circle cx="32" cy="31" r="4" fill="#4A3406" />
+                                {/* Hinged Lid */}
+                                <g
+                                  className={
+                                    chestCelebration?.level === lvl.level && !reducedMotion
+                                      ? 'ks-chest-lid-open'
+                                      : undefined
+                                  }
+                                  style={
+                                    chestClaimed && chestCelebration?.level !== lvl.level
+                                      ? { transform: 'rotate(-42deg)', transformBox: 'fill-box', transformOrigin: 'left bottom' }
+                                      : undefined
+                                  }
+                                >
+                                  <path
+                                    d="M8 22 C8 10 56 10 56 22 Z"
+                                    fill={chestClaimed ? '#DAC394' : '#E8B85C'}
+                                    stroke="#6B4712"
+                                    strokeWidth="2.5"
+                                  />
+                                  <rect x="27" y="13" width="10" height="9" fill="#FFE394" stroke="#6B4712" strokeWidth="1.5" />
+                                </g>
+                              </svg>
+                            </div>
+
                             <button
+                              ref={(el) => {
+                                chestBtnRefs.current[lvl.level] = el;
+                              }}
                               type="button"
                               disabled={!allDone || chestClaimed}
                               onClick={() => {
-                                playWin();
-                                onClaimChest(lvl.level, lvl.chestGems);
+                                const res = onClaimChest(lvl.level, lvl.chestGems);
+                                if (res.claimed) {
+                                  playWin();
+                                  setChestCelebration({
+                                    level: lvl.level,
+                                    gems: res.bonusGems,
+                                    unlockedIds: res.unlockedNow,
+                                  });
+                                  if (chestTimerRef.current !== null) {
+                                    window.clearTimeout(chestTimerRef.current);
+                                  }
+                                  chestTimerRef.current = window.setTimeout(() => {
+                                    chestTimerRef.current = null;
+                                  }, 1200);
+                                }
                               }}
                               className={`ks-focus-ring min-h-[48px] rounded-control border-2 px-4 py-2 text-sm font-bold shadow-sm tabular-nums ${
+                                activeHopTarget === `chest:${lvl.level}` ? 'ring-4 ring-ks-reward' : ''
+                              } ${
                                 chestClaimed
                                   ? 'border-ks-border bg-ks-surface text-ks-ink-secondary'
                                   : allDone
@@ -1849,6 +2317,40 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
                                     ? `Complete LV ${lvl.level} to unlock (+${lvl.chestGems})`
                                     : `จบ LV ${lvl.level} เพื่อเปิดหีบ (+${lvl.chestGems})`}
                             </button>
+
+                            {chestCelebration?.level === lvl.level && (
+                              <div
+                                role="status"
+                                aria-live="polite"
+                                className="ks-retry-reveal mt-1 flex flex-wrap items-center justify-center gap-2 rounded-control border-2 border-ks-reward-depth bg-ks-reward-soft px-3.5 py-2 text-xs font-bold text-ks-reward-ink shadow"
+                              >
+                                <span className="tabular-nums">
+                                  {uiLanguage === 'en'
+                                    ? `Credited +${chestCelebration.gems} gems`
+                                    : `ได้รับ +${chestCelebration.gems} อัญมณีแล้ว`}
+                                </span>
+                                {chestCelebration.unlockedIds.length > 0 && (
+                                  <span>
+                                    ·{' '}
+                                    {chestCelebration.unlockedIds
+                                      .map((id) => {
+                                        const def = WARDROBE_ITEMS.find((i) => i.id === id);
+                                        return def ? (uiLanguage === 'en' ? def.nameEn : def.nameTh) : id;
+                                      })
+                                      .join(', ')}
+                                  </span>
+                                )}
+                                {onOpenWardrobe && chestCelebration.unlockedIds.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenWardrobe('pin')}
+                                    className="ks-focus-ring rounded-md border border-ks-reward-depth bg-ks-reward px-2 py-1 text-xs font-bold text-ks-reward-ink"
+                                  >
+                                    {uiLanguage === 'en' ? 'Open wardrobe' : 'เปิดตู้เสื้อผ้า'}
+                                  </button>
+                                )}
+                              </div>
+                            )}
                           </div>
                         </div>
                       </div>

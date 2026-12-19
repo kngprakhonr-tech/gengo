@@ -31,6 +31,9 @@ interface DuoProfileViewProps {
   uiLanguage: UiLanguage;
   reducedMotion: boolean;
   compactCompanion: boolean;
+  pondPaused?: boolean;
+  newlyBloomedKeys?: string[];
+  onMarkBlossomSeen?: (key: string) => void;
   xp: number;
   gems: number;
   legacyStreak: number;
@@ -59,6 +62,9 @@ export const DuoProfileView: React.FC<DuoProfileViewProps> = ({
   uiLanguage,
   reducedMotion,
   compactCompanion,
+  pondPaused = false,
+  newlyBloomedKeys,
+  onMarkBlossomSeen,
   xp,
   gems,
   legacyStreak,
@@ -217,6 +223,9 @@ export const DuoProfileView: React.FC<DuoProfileViewProps> = ({
               companion={companion}
               uiLanguage={uiLanguage}
               reducedMotion={reducedMotion}
+              paused={pondPaused}
+              newlyBloomedKeys={newlyBloomedKeys}
+              onMarkBlossomSeen={onMarkBlossomSeen}
               onFeedKero={onFeedKero}
               onWaterPond={onWaterPond}
               onOpenSign={onOpenSignInDictionary}

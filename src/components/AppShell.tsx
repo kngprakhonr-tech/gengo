@@ -9,6 +9,7 @@ export type AppDestination = 'learn' | 'camera' | 'dictionary' | 'profile';
 interface AppShellProps {
   activeTab: AppDestination;
   onSelectTab: (tab: AppDestination) => void;
+  navDirection?: 'forward' | 'backward' | 'none';
   uiLanguage: UiLanguage;
   immersiveMode?: boolean;
   reducedMotion?: boolean;
@@ -21,6 +22,7 @@ interface AppShellProps {
 export const AppShell: React.FC<AppShellProps> = ({
   activeTab,
   onSelectTab,
+  navDirection = 'none',
   uiLanguage,
   immersiveMode = false,
   reducedMotion = false,
@@ -117,7 +119,18 @@ export const AppShell: React.FC<AppShellProps> = ({
           tabIndex={-1}
           className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain focus:outline-none [scroll-padding-bottom:88px]"
         >
-          {children}
+          <div
+            key={activeTab}
+            className={
+              !reducedMotion && navDirection === 'forward'
+                ? 'ks-nav-enter-forward'
+                : !reducedMotion && navDirection === 'backward'
+                  ? 'ks-nav-enter-backward'
+                  : undefined
+            }
+          >
+            {children}
+          </div>
         </main>
       </div>
 

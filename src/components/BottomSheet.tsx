@@ -117,7 +117,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
         aria-modal="true"
         aria-labelledby={titleId}
         onClick={(e) => e.stopPropagation()}
-        className={`ks-pane-enter flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-sheet border-2 border-ks-border bg-ks-surface shadow-2xl md600:rounded-sheet ${maxWidthClass}`}
+        className={`ks-sheet-enter flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-sheet border-2 border-ks-border bg-ks-surface shadow-2xl md600:rounded-sheet ${maxWidthClass}`}
       >
         <div className="flex shrink-0 items-center justify-between gap-3 border-b-2 border-ks-border px-5 py-3.5">
           <h2

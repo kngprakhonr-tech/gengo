@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Check, Lock, RotateCcw } from 'lucide-react';
+import React, { Suspense, lazy, useEffect, useId, useMemo, useState } from 'react';
+import { Box, Check, Lock, RotateCcw } from 'lucide-react';
 import {
   CompanionState,
   WARDROBE_ITEMS,
@@ -10,10 +10,34 @@ import { UiLanguage } from '../types/sign';
 import { playTap } from '../utils/soundFx';
 import { ActionButton } from './ActionButton';
 import { BottomSheet } from './BottomSheet';
-import { FrogSticker } from './FrogSticker';
+import { KeroRig } from './KeroRig';
+
+const Lazy3DViewer = lazy(() => import('./KeroWardrobe3DViewer'));
+
+type Wearable3DId =
+  | 'hat-lily'
+  | 'hat-sun'
+  | 'hat-lotus'
+  | 'leaf-scarf'
+  | 'pink-scarf'
+  | 'leaf-pin'
+  | 'star-pin';
+
+function isWearable3D(id: string | null | undefined): id is Wearable3DId {
+  return (
+    id === 'hat-lily' ||
+    id === 'hat-sun' ||
+    id === 'hat-lotus' ||
+    id === 'leaf-scarf' ||
+    id === 'pink-scarf' ||
+    id === 'leaf-pin' ||
+    id === 'star-pin'
+  );
+}
 
 interface KeroWardrobeProps {
   open: boolean;
+  initialSlot?: WardrobeSlot;
   onClose: () => void;
   companion: CompanionState;
   uiLanguage: UiLanguage;
@@ -31,6 +55,7 @@ const SLOTS: { id: WardrobeSlot; labelTh: string; labelEn: string }[] = [
 
 export const KeroWardrobe: React.FC<KeroWardrobeProps> = ({
   open,
+  initialSlot = 'headwear',
   onClose,
   companion,
   uiLanguage,
@@ -38,9 +63,25 @@ export const KeroWardrobe: React.FC<KeroWardrobeProps> = ({
   onEquipItem,
   onRestoreDefaults,
 }) => {
-  const [activeSlot, setActiveSlot] = useState<WardrobeSlot>('headwear');
+  const clipId = `ks-wardrobe-kero-${useId().replace(/:/g, '')}`;
+  const [activeSlot, setActiveSlot] = useState<WardrobeSlot>(initialSlot);
   const [previewItem, setPreviewItem] = useState<WardrobeItemDef | null>(null);
   const [tilted, setTilted] = useState(false);
+  const [viewMode3D, setViewMode3D] = useState(false);
+
+  // Reset transient preview & 3D state cleanly on open/close without affecting stored outfit
+  useEffect(() => {
+    if (open) {
+      setActiveSlot(initialSlot);
+      setPreviewItem(null);
+      setViewMode3D(false);
+      setTilted(false);
+    } else {
+      setPreviewItem(null);
+      setViewMode3D(false);
+      setTilted(false);
+    }
+  }, [open, initialSlot]);
 
   const itemsInSlot = WARDROBE_ITEMS.filter((i) => i.slot === activeSlot);
 
@@ -50,6 +91,20 @@ export const KeroWardrobe: React.FC<KeroWardrobeProps> = ({
   };
 
   const previewBg = WARDROBE_ITEMS.find((i) => i.id === previewEquipped.background);
+
+  // Choose active wearable for the procedural 3D diorama inspector
+  const active3DItemId: Wearable3DId = useMemo(() => {
+    if (previewItem && isWearable3D(previewItem.id)) return previewItem.id;
+    const slotCurrent = activeSlot !== 'background' ? previewEquipped[activeSlot] : null;
+    if (isWearable3D(slotCurrent)) return slotCurrent;
+    if (isWearable3D(previewEquipped.headwear)) return previewEquipped.headwear;
+    if (isWearable3D(previewEquipped.scarf)) return previewEquipped.scarf;
+    if (isWearable3D(previewEquipped.pin)) return previewEquipped.pin;
+    return 'hat-lily';
+  }, [previewItem, activeSlot, previewEquipped]);
+
+  const active3DDef = WARDROBE_ITEMS.find((i) => i.id === active3DItemId);
+  const active3DLocked = !companion.unlocked.includes(active3DItemId);
 
   const handleSelectItem = (item: WardrobeItemDef) => {
     playTap();
@@ -66,6 +121,44 @@ export const KeroWardrobe: React.FC<KeroWardrobeProps> = ({
     }
   };
 
+  // Shared 2D Kero preview card (also serves as graceful fallback if WebGL is unavailable)
+  const preview2DCard = (
+    <div
+      className={`ks-wardrobe-card flex w-full max-w-xs flex-col items-center rounded-panel border-2 border-ks-border p-4 ${
+        tilted && !reducedMotion && !viewMode3D ? 'ks-wardrobe-tilted' : ''
+      }`}
+      style={
+        previewBg?.worldMapImage
+          ? {
+              backgroundImage: `linear-gradient(to bottom, rgba(255,253,248,0.45), rgba(242,247,234,0.8)), url(${previewBg.worldMapImage})`,
+              backgroundSize: 'cover',
+              backgroundPosition: 'center',
+            }
+          : { backgroundColor: '#EEF6E3' }
+      }
+    >
+      <div className="relative flex h-[156px] w-[156px] items-center justify-center">
+        <svg
+          viewBox="-70 -84 140 110"
+          className="block h-full w-full"
+          role="img"
+          aria-label={uiLanguage === 'en' ? 'Wardrobe preview of Kero' : 'ตัวอย่างชุดของเคโระ'}
+        >
+          <KeroRig
+            variant="wardrobe"
+            pose="idle"
+            equipped={previewEquipped}
+            reducedMotion={reducedMotion}
+            paused={!open}
+            clipId={clipId}
+            transform="translate(0, 14)"
+            scale={1.12}
+          />
+        </svg>
+      </div>
+    </div>
+  );
+
   return (
     <BottomSheet
       open={open}
@@ -75,147 +168,71 @@ export const KeroWardrobe: React.FC<KeroWardrobeProps> = ({
       maxWidthClass="md600:max-w-2xl"
     >
       <div className="space-y-4">
-        {/* Live Preview Stage with 8-deg CSS Perspective */}
+        {/* Live Preview Stage: 2D pose fit OR lazy-loaded procedural 3D diorama */}
         <div className="ks-wardrobe-stage flex flex-col items-center gap-3 rounded-panel border-2 border-ks-border bg-ks-canvas p-4">
-          <div
-            className={`ks-wardrobe-card flex w-full max-w-xs flex-col items-center rounded-panel border-2 border-ks-border p-4 ${
-              tilted && !reducedMotion ? 'ks-wardrobe-tilted' : ''
-            }`}
-            style={
-              previewBg?.worldMapImage
-                ? {
-                    backgroundImage: `linear-gradient(to bottom, rgba(255,253,248,0.45), rgba(242,247,234,0.8)), url(${previewBg.worldMapImage})`,
-                    backgroundSize: 'cover',
-                    backgroundPosition: 'center',
-                  }
-                : { backgroundColor: '#EEF6E3' }
-            }
-          >
-            <div className="relative h-[136px] w-[136px]">
-              {!reducedMotion ? (
+          {viewMode3D ? (
+            <Suspense
+              fallback={
                 <div
-                  className="h-[136px] w-[136px] overflow-hidden"
-                  role="img"
-                  aria-label={uiLanguage === 'en' ? 'Wardrobe preview of Kero' : 'ตัวอย่างชุดของเคโระ'}
+                  role="status"
+                  className="flex h-[220px] w-full max-w-xs items-center justify-center rounded-panel border-2 border-ks-border bg-ks-surface text-sm font-bold text-ks-ink"
                 >
-                  <img
-                    src="/frogs/sprites/peace-sheet.webp"
-                    alt=""
-                    draggable={false}
-                    className="ks-kero-sprite-wardrobe block h-[136px] max-w-none select-none"
-                    style={{ width: 136 * 24 }}
-                  />
+                  {uiLanguage === 'en' ? 'Loading 3D view…' : 'กำลังโหลดมุมมอง 3 มิติ…'}
                 </div>
-              ) : (
-                <FrogSticker
-                  name="peace"
-                  size={136}
-                  reducedMotion
-                  alt={uiLanguage === 'en' ? 'Wardrobe preview of Kero' : 'ตัวอย่างชุดของเคโระ'}
-                />
-              )}
-              <svg
-                viewBox="0 0 136 136"
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 h-full w-full"
-              >
-                {previewEquipped.scarf === 'pink-scarf' && (
-                  <g transform="translate(59, 86)">
-                    <g className={reducedMotion ? undefined : 'ks-kero-scarf-wardrobe'}>
-                      <path
-                        d="M-24 0 Q0 10 24 0 Q26 8 0 14 Q-26 8 -24 0 Z"
-                        fill="#F5A7AC"
-                        stroke="#D67D84"
-                        strokeWidth="2"
-                      />
-                      <path
-                        d="M8 7 L18 22 L9 25 L2 9 Z"
-                        fill="#F5A7AC"
-                        stroke="#D67D84"
-                        strokeWidth="2"
-                        strokeLinejoin="round"
-                      />
-                    </g>
-                  </g>
-                )}
-                {previewEquipped.scarf === 'leaf-scarf' && (
-                  <g transform="translate(59, 86)">
-                    <g className={reducedMotion ? undefined : 'ks-kero-scarf-wardrobe'}>
-                      <path
-                        d="M-23 0 Q0 9 23 0 Q24 7 0 13 Q-24 7 -23 0 Z"
-                        fill="#6E9938"
-                        stroke="#46681F"
-                        strokeWidth="1.8"
-                      />
-                      <ellipse
-                        cx="12"
-                        cy="16"
-                        rx="6"
-                        ry="9"
-                        transform="rotate(-18 12 16)"
-                        fill="#95C459"
-                        stroke="#46681F"
-                        strokeWidth="1.8"
-                      />
-                    </g>
-                  </g>
-                )}
-                {previewEquipped.pin === 'leaf-pin' && (
-                  <g transform="translate(96, 98)">
-                    <circle cx="0" cy="0" r="8" fill="#FFFDF8" stroke="#6E9938" strokeWidth="2" />
-                    <path d="M-4 3 C-4 -3 3 -5 4 -4 C5 1 2 4 -4 3 Z" fill="#6E9938" />
-                  </g>
-                )}
-                {previewEquipped.pin === 'star-pin' && (
-                  <g transform="translate(96, 98)">
-                    <circle cx="0" cy="0" r="8.5" fill="#FFE394" stroke="#B68B1E" strokeWidth="2" />
-                    <path
-                      d="M0 -5 L1.6 -1.5 L5.2 -1 L2.5 1.5 L3.2 5 L0 3.2 L-3.2 5 L-2.5 1.5 L-5.2 -1 L-1.6 -1.5 Z"
-                      fill="#4A3406"
-                    />
-                  </g>
-                )}
-                {previewEquipped.headwear === 'hat-lily' && (
-                  <g transform="translate(59, 34)">
-                    <g className={reducedMotion ? undefined : 'ks-kero-hat-wardrobe'}>
-                      <ellipse cx="0" cy="3" rx="18" ry="6" fill="#6E9938" stroke="#46681F" strokeWidth="1.8" />
-                      <path d="M0 3 L10 -2 L3 6 Z" fill="#FFFDF8" />
-                    </g>
-                  </g>
-                )}
-                {previewEquipped.headwear === 'hat-sun' && (
-                  <g transform="translate(59, 32)">
-                    <g className={reducedMotion ? undefined : 'ks-kero-hat-wardrobe'}>
-                      <ellipse cx="0" cy="6" rx="24" ry="6" fill="#FFE394" stroke="#B68B1E" strokeWidth="1.8" />
-                      <path d="M-13 5 C-12 -5 12 -5 13 5 Z" fill="#FDE8A6" stroke="#B68B1E" strokeWidth="1.8" />
-                      <path d="M-12 2 Q0 5 12 2" stroke="#F5A7AC" strokeWidth="3" fill="none" />
-                    </g>
-                  </g>
-                )}
-                {previewEquipped.headwear === 'hat-lotus' && (
-                  <g transform="translate(59, 33)">
-                    <g className={reducedMotion ? undefined : 'ks-kero-hat-wardrobe'}>
-                      <path
-                        d="M-10 6 C-13 -4 -4 -7 0 2 C4 -7 13 -4 10 6 Z"
-                        fill="#F5A7AC"
-                        stroke="#C55C65"
-                        strokeWidth="1.8"
-                      />
-                      <path d="M-5 6 C-5 -6 5 -6 5 6 Z" fill="#FCE8E7" stroke="#C55C65" strokeWidth="1.8" />
-                    </g>
-                  </g>
-                )}
-              </svg>
-            </div>
-          </div>
+              }
+            >
+              <Lazy3DViewer
+                itemId={active3DItemId}
+                itemName={
+                  active3DDef
+                    ? uiLanguage === 'en'
+                      ? active3DDef.nameEn
+                      : active3DDef.nameTh
+                    : active3DItemId
+                }
+                backdropId={previewEquipped.background}
+                isLocked={active3DLocked}
+                uiLanguage={uiLanguage}
+                reducedMotion={reducedMotion}
+                fallback2D={preview2DCard}
+              />
+            </Suspense>
+          ) : (
+            preview2DCard
+          )}
 
           <div className="flex flex-wrap items-center justify-center gap-2">
-            {!reducedMotion && (
+            <button
+              type="button"
+              aria-pressed={viewMode3D}
+              onClick={() => {
+                playTap();
+                setViewMode3D((v) => !v);
+              }}
+              className={`ks-focus-ring inline-flex min-h-[48px] items-center gap-1.5 rounded-control border-2 px-3.5 py-1.5 text-xs font-bold transition-colors ${
+                viewMode3D
+                  ? 'border-ks-primary-depth bg-ks-primary text-ks-primary-ink'
+                  : 'border-ks-reward-depth bg-ks-reward-soft text-ks-reward-ink hover:bg-ks-reward'
+              }`}
+            >
+              <Box className="h-4 w-4" aria-hidden="true" />
+              <span>
+                {viewMode3D
+                  ? uiLanguage === 'en'
+                    ? '2D fit view'
+                    : 'ดูแบบ 2 มิติ'
+                  : uiLanguage === 'en'
+                    ? 'View in 3D'
+                    : 'ดูแบบ 3 มิติ'}
+              </span>
+            </button>
+
+            {!viewMode3D && !reducedMotion && (
               <button
                 type="button"
                 aria-pressed={tilted}
                 onClick={() => setTilted((v) => !v)}
-                className="ks-focus-ring min-h-[40px] rounded-control border border-ks-border bg-ks-surface px-3 py-1 text-xs font-bold text-ks-ink"
+                className="ks-focus-ring min-h-[48px] rounded-control border border-ks-border bg-ks-surface px-3 py-1 text-xs font-bold text-ks-ink"
               >
                 {tilted
                   ? uiLanguage === 'en'
@@ -226,15 +243,15 @@ export const KeroWardrobe: React.FC<KeroWardrobeProps> = ({
                     : 'เอียงดูมุม 8°'}
               </button>
             )}
-
-            {previewItem && !companion.unlocked.includes(previewItem.id) && (
-              <span className="rounded-control border border-ks-reward-depth bg-ks-reward-soft px-3 py-1 text-xs font-bold text-ks-reward-ink">
-                {uiLanguage === 'en'
-                  ? `Previewing locked item: ${previewItem.criteriaEn}`
-                  : `ลองสวมตัวอย่าง (ยังไม่ปลดล็อก): ${previewItem.criteriaTh}`}
-              </span>
-            )}
           </div>
+
+          {previewItem && !companion.unlocked.includes(previewItem.id) && (
+            <span className="rounded-control border border-ks-reward-depth bg-ks-reward-soft px-3 py-1.5 text-center text-xs font-bold text-ks-reward-ink">
+              {uiLanguage === 'en'
+                ? `Previewing locked item: ${previewItem.criteriaEn}`
+                : `ลองสวมตัวอย่าง (ยังไม่ปลดล็อก): ${previewItem.criteriaTh}`}
+            </span>
+          )}
         </div>
 
         {/* Slot Tabs */}
@@ -256,7 +273,7 @@ export const KeroWardrobe: React.FC<KeroWardrobeProps> = ({
                   setActiveSlot(slot.id);
                   setPreviewItem(null);
                 }}
-                className={`ks-focus-ring min-h-[44px] rounded-[8px] px-2 text-xs font-bold md600:text-sm ${
+                className={`ks-focus-ring min-h-[48px] rounded-[8px] px-2 text-xs font-bold md600:text-sm ${
                   active
                     ? 'bg-ks-primary text-ks-primary-ink'
                     : 'text-ks-ink-secondary hover:bg-white/60'

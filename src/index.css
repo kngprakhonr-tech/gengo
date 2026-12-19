@@ -38,6 +38,12 @@
   --ks-dur-reward: 650ms;
   --ks-dur-blossom: 850ms;
   --ks-dur-wardrobe: 260ms;
+  --ks-dur-nav: 180ms;
+  --ks-dur-step: 170ms;
+  --ks-dur-sheet: 200ms;
+  --ks-dur-check: 190ms;
+  --ks-dur-hop: 920ms;
+  --ks-dur-chest: 850ms;
   --ks-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -271,190 +277,344 @@ textarea:focus-visible {
   animation: ksPondRipple var(--ks-dur-blossom) var(--ks-ease-out);
 }
 
-/* Frame-locked 24-frame (1.92s) living pond & accessory motion synced to peace.gif */
-@keyframes ksKeroSpritePond {
-  from {
-    transform: translateX(0px);
-  }
-  to {
-    transform: translateX(-2976px);
-  }
+/* Frame-locked 24-frame (1,920 ms) normalized poses: idle, snack, cheer */
+@keyframes ksKeroSpriteIdle {
+  from { transform: translateX(0px); }
+  to { transform: translateX(-2693.04px); }
+}
+@keyframes ksKeroHatIdle {
+  0.0% { transform: translate(0.0px, 0.0px) rotate(-0.0deg); }
+  4.1667% { transform: translate(-0.35px, 1.4px) rotate(-0.56deg); }
+  8.3333% { transform: translate(-0.7px, 2.81px) rotate(-1.12deg); }
+  12.5% { transform: translate(0.0px, 0.0px) rotate(-0.0deg); }
+  16.6667% { transform: translate(0.35px, -4.21px) rotate(1.68deg); }
+  20.8333% { transform: translate(0.7px, -7.01px) rotate(2.8deg); }
+  25.0% { transform: translate(0.7px, -8.42px) rotate(3.37deg); }
+  29.1667% { transform: translate(0.7px, -8.42px) rotate(3.37deg); }
+  33.3333% { transform: translate(0.7px, -7.01px) rotate(2.8deg); }
+  37.5% { transform: translate(0.35px, -4.21px) rotate(1.68deg); }
+  41.6667% { transform: translate(0.0px, 0.0px) rotate(-0.0deg); }
+  45.8333% { transform: translate(0.0px, -2.1px) rotate(0.84deg); }
+  50.0% { transform: translate(0.0px, -3.51px) rotate(1.4deg); }
+  54.1667% { transform: translate(0.35px, -4.91px) rotate(1.96deg); }
+  58.3333% { transform: translate(0.35px, -4.91px) rotate(1.96deg); }
+  62.5% { transform: translate(0.35px, -4.91px) rotate(1.96deg); }
+  66.6667% { transform: translate(0.0px, -3.51px) rotate(1.4deg); }
+  70.8333% { transform: translate(0.35px, -2.1px) rotate(0.84deg); }
+  75.0% { transform: translate(0.0px, 0.0px) rotate(-0.0deg); }
+  79.1667% { transform: translate(0.0px, 0.0px) rotate(-0.0deg); }
+  83.3333% { transform: translate(0.0px, 0.0px) rotate(-0.0deg); }
+  87.5% { transform: translate(0.0px, 0.0px) rotate(-0.0deg); }
+  91.6667% { transform: translate(0.0px, 0.0px) rotate(-0.0deg); }
+  95.8333% { transform: translate(0.0px, 0.0px) rotate(-0.0deg); }
+  100% { transform: translate(0.0px, 0.0px) rotate(-0.0deg); }
+}
+@keyframes ksKeroScarfIdle {
+  0.0% { transform: translate(0.0px, 0.0px) rotate(-0.0deg); }
+  4.1667% { transform: translate(-0.26px, 0.91px) rotate(-0.25deg); }
+  8.3333% { transform: translate(-0.52px, 1.58px) rotate(-0.5deg); }
+  12.5% { transform: translate(0.0px, 0.0px) rotate(-0.0deg); }
+  16.6667% { transform: translate(0.26px, -3.72px) rotate(0.76deg); }
+  20.8333% { transform: translate(0.52px, -6.03px) rotate(1.26deg); }
+  25.0% { transform: translate(0.52px, -7.19px) rotate(1.52deg); }
+  29.1667% { transform: translate(0.52px, -7.19px) rotate(1.52deg); }
+  33.3333% { transform: translate(0.52px, -6.03px) rotate(1.26deg); }
+  37.5% { transform: translate(0.26px, -3.72px) rotate(0.76deg); }
+  41.6667% { transform: translate(0.0px, 0.0px) rotate(-0.0deg); }
+  45.8333% { transform: translate(0.0px, -1.37px) rotate(0.38deg); }
+  50.0% { transform: translate(0.0px, -2.53px) rotate(0.63deg); }
+  54.1667% { transform: translate(0.26px, -3.68px) rotate(0.88deg); }
+  58.3333% { transform: translate(0.26px, -3.68px) rotate(0.88deg); }
+  62.5% { transform: translate(0.26px, -3.68px) rotate(0.88deg); }
+  66.6667% { transform: translate(0.0px, -2.53px) rotate(0.63deg); }
+  70.8333% { transform: translate(0.26px, -1.37px) rotate(0.38deg); }
+  75.0% { transform: translate(0.0px, 0.0px) rotate(-0.0deg); }
+  79.1667% { transform: translate(0.0px, 0.0px) rotate(-0.0deg); }
+  83.3333% { transform: translate(0.0px, 0.0px) rotate(-0.0deg); }
+  87.5% { transform: translate(0.0px, 0.0px) rotate(-0.0deg); }
+  91.6667% { transform: translate(0.0px, 0.0px) rotate(-0.0deg); }
+  95.8333% { transform: translate(0.0px, 0.0px) rotate(-0.0deg); }
+  100% { transform: translate(0.0px, 0.0px) rotate(-0.0deg); }
+}
+@keyframes ksKeroPinIdle {
+  0.0% { transform: translate(0.0px, 0.0px); }
+  4.1667% { transform: translate(-0.23px, 0.63px); }
+  8.3333% { transform: translate(-0.45px, 0.88px); }
+  12.5% { transform: translate(0.0px, 0.0px); }
+  16.6667% { transform: translate(0.23px, -3.44px); }
+  20.8333% { transform: translate(0.45px, -5.47px); }
+  25.0% { transform: translate(0.45px, -6.49px); }
+  29.1667% { transform: translate(0.45px, -6.49px); }
+  33.3333% { transform: translate(0.45px, -5.47px); }
+  37.5% { transform: translate(0.23px, -3.44px); }
+  41.6667% { transform: translate(0.0px, 0.0px); }
+  45.8333% { transform: translate(0.0px, -0.95px); }
+  50.0% { transform: translate(0.0px, -1.96px); }
+  54.1667% { transform: translate(0.23px, -2.98px); }
+  58.3333% { transform: translate(0.23px, -2.98px); }
+  62.5% { transform: translate(0.23px, -2.98px); }
+  66.6667% { transform: translate(0.0px, -1.96px); }
+  70.8333% { transform: translate(0.23px, -0.95px); }
+  75.0% { transform: translate(0.0px, 0.0px); }
+  79.1667% { transform: translate(0.0px, 0.0px); }
+  83.3333% { transform: translate(0.0px, 0.0px); }
+  87.5% { transform: translate(0.0px, 0.0px); }
+  91.6667% { transform: translate(0.0px, 0.0px); }
+  95.8333% { transform: translate(0.0px, 0.0px); }
+  100% { transform: translate(0.0px, 0.0px); }
+}
+@keyframes ksKeroShadowIdle {
+  0.0% { transform: translateX(0.0px) scale(1.0, 1.0); opacity: 0.17; }
+  4.1667% { transform: translateX(-0.17px) scale(1.03, 1.02); opacity: 0.19; }
+  8.3333% { transform: translateX(-0.35px) scale(1.02, 1.02); opacity: 0.19; }
+  12.5% { transform: translateX(0.0px) scale(1.0, 1.0); opacity: 0.17; }
+  16.6667% { transform: translateX(0.17px) scale(0.87, 0.9); opacity: 0.13; }
+  20.8333% { transform: translateX(0.35px) scale(0.81, 0.85); opacity: 0.11; }
+  25.0% { transform: translateX(0.35px) scale(0.78, 0.83); opacity: 0.1; }
+  29.1667% { transform: translateX(0.35px) scale(0.78, 0.83); opacity: 0.1; }
+  33.3333% { transform: translateX(0.35px) scale(0.81, 0.85); opacity: 0.11; }
+  37.5% { transform: translateX(0.17px) scale(0.87, 0.9); opacity: 0.13; }
+  41.6667% { transform: translateX(0.0px) scale(1.0, 1.0); opacity: 0.17; }
+  45.8333% { transform: translateX(0.0px) scale(1.0, 1.0); opacity: 0.17; }
+  50.0% { transform: translateX(0.0px) scale(0.97, 0.98); opacity: 0.16; }
+  54.1667% { transform: translateX(0.17px) scale(0.94, 0.95); opacity: 0.15; }
+  58.3333% { transform: translateX(0.17px) scale(0.94, 0.95); opacity: 0.15; }
+  62.5% { transform: translateX(0.17px) scale(0.94, 0.95); opacity: 0.15; }
+  66.6667% { transform: translateX(0.0px) scale(0.97, 0.98); opacity: 0.16; }
+  70.8333% { transform: translateX(0.17px) scale(1.0, 1.0); opacity: 0.17; }
+  75.0% { transform: translateX(0.0px) scale(1.0, 1.0); opacity: 0.17; }
+  79.1667% { transform: translateX(0.0px) scale(1.0, 1.0); opacity: 0.17; }
+  83.3333% { transform: translateX(0.0px) scale(1.0, 1.0); opacity: 0.17; }
+  87.5% { transform: translateX(0.0px) scale(1.0, 1.0); opacity: 0.17; }
+  91.6667% { transform: translateX(0.0px) scale(1.0, 1.0); opacity: 0.17; }
+  95.8333% { transform: translateX(0.0px) scale(1.0, 1.0); opacity: 0.17; }
+  100% { transform: translateX(0.0px) scale(1.0, 1.0); opacity: 0.17; }
 }
 
-@keyframes ksKeroSpriteWardrobe {
-  from {
-    transform: translateX(0px);
-  }
-  to {
-    transform: translateX(-3264px);
-  }
+@keyframes ksKeroSpriteSnack {
+  from { transform: translateX(0px); }
+  to { transform: translateX(-4628.64px); }
+}
+@keyframes ksKeroHatSnack {
+  0.0% { transform: translate(0.0px, 0.0px) rotate(0.0deg); }
+  4.1667% { transform: translate(0.0px, 0.96px) rotate(0.0deg); }
+  8.3333% { transform: translate(-0.48px, 1.93px) rotate(-0.26deg); }
+  12.5% { transform: translate(-1.45px, 2.89px) rotate(-0.8deg); }
+  16.6667% { transform: translate(0.0px, -0.96px) rotate(0.0deg); }
+  20.8333% { transform: translate(1.45px, -2.89px) rotate(0.8deg); }
+  25.0% { transform: translate(2.41px, -6.75px) rotate(1.33deg); }
+  29.1667% { transform: translate(3.38px, -7.71px) rotate(1.86deg); }
+  33.3333% { transform: translate(4.34px, -8.68px) rotate(2.39deg); }
+  37.5% { transform: translate(3.38px, -8.68px) rotate(1.86deg); }
+  41.6667% { transform: translate(2.89px, -6.75px) rotate(1.59deg); }
+  45.8333% { transform: translate(1.45px, -2.89px) rotate(0.8deg); }
+  50.0% { transform: translate(-0.96px, 0.0px) rotate(-0.53deg); }
+  54.1667% { transform: translate(-1.93px, -3.86px) rotate(-1.06deg); }
+  58.3333% { transform: translate(-2.89px, -6.75px) rotate(-1.59deg); }
+  62.5% { transform: translate(-3.38px, -7.71px) rotate(-1.86deg); }
+  66.6667% { transform: translate(-1.93px, -6.75px) rotate(-1.06deg); }
+  70.8333% { transform: translate(-0.48px, -3.86px) rotate(-0.26deg); }
+  75.0% { transform: translate(0.96px, 0.0px) rotate(0.53deg); }
+  79.1667% { transform: translate(2.41px, -0.96px) rotate(1.33deg); }
+  83.3333% { transform: translate(2.89px, -1.93px) rotate(1.59deg); }
+  87.5% { transform: translate(2.41px, -1.93px) rotate(1.33deg); }
+  91.6667% { transform: translate(1.93px, -1.93px) rotate(1.06deg); }
+  95.8333% { transform: translate(0.96px, -0.96px) rotate(0.53deg); }
+  100% { transform: translate(0.0px, 0.0px) rotate(0.0deg); }
+}
+@keyframes ksKeroScarfSnack {
+  0.0% { transform: translate(0.0px, 0.0px) rotate(0.0deg); }
+  4.1667% { transform: translate(0.0px, 0.62px) rotate(0.0deg); }
+  8.3333% { transform: translate(-0.36px, 1.25px) rotate(-0.12deg); }
+  12.5% { transform: translate(-1.09px, 1.88px) rotate(-0.36deg); }
+  16.6667% { transform: translate(0.0px, -0.62px) rotate(0.0deg); }
+  20.8333% { transform: translate(1.09px, -2.89px) rotate(0.36deg); }
+  25.0% { transform: translate(1.81px, -5.74px) rotate(0.6deg); }
+  29.1667% { transform: translate(2.54px, -6.7px) rotate(0.84deg); }
+  33.3333% { transform: translate(3.25px, -7.33px) rotate(1.08deg); }
+  37.5% { transform: translate(2.54px, -7.33px) rotate(0.84deg); }
+  41.6667% { transform: translate(2.17px, -5.74px) rotate(0.72deg); }
+  45.8333% { transform: translate(1.09px, -2.89px) rotate(0.36deg); }
+  50.0% { transform: translate(-0.72px, -0.68px) rotate(-0.24deg); }
+  54.1667% { transform: translate(-1.45px, -3.86px) rotate(-0.48deg); }
+  58.3333% { transform: translate(-2.17px, -6.07px) rotate(-0.72deg); }
+  62.5% { transform: translate(-2.54px, -6.7px) rotate(-0.84deg); }
+  66.6667% { transform: translate(-1.45px, -5.74px) rotate(-0.48deg); }
+  70.8333% { transform: translate(-0.36px, -2.84px) rotate(-0.12deg); }
+  75.0% { transform: translate(0.72px, 0.68px) rotate(0.24deg); }
+  79.1667% { transform: translate(1.81px, -0.62px) rotate(0.6deg); }
+  83.3333% { transform: translate(2.17px, -1.59px) rotate(0.72deg); }
+  87.5% { transform: translate(1.81px, -1.93px) rotate(0.6deg); }
+  91.6667% { transform: translate(1.45px, -2.27px) rotate(0.48deg); }
+  95.8333% { transform: translate(0.72px, -1.98px) rotate(0.24deg); }
+  100% { transform: translate(0.0px, 0.0px) rotate(0.0deg); }
+}
+@keyframes ksKeroPinSnack {
+  0.0% { transform: translate(0.0px, 0.0px); }
+  4.1667% { transform: translate(0.0px, 0.43px); }
+  8.3333% { transform: translate(-0.31px, 0.87px); }
+  12.5% { transform: translate(-0.94px, 1.3px); }
+  16.6667% { transform: translate(0.0px, -0.43px); }
+  20.8333% { transform: translate(0.94px, -2.89px); }
+  25.0% { transform: translate(1.57px, -5.16px); }
+  29.1667% { transform: translate(2.2px, -6.12px); }
+  33.3333% { transform: translate(2.82px, -6.56px); }
+  37.5% { transform: translate(2.2px, -6.56px); }
+  41.6667% { transform: translate(1.88px, -5.16px); }
+  45.8333% { transform: translate(0.94px, -2.89px); }
+  50.0% { transform: translate(-0.62px, -1.06px); }
+  54.1667% { transform: translate(-1.25px, -3.86px); }
+  58.3333% { transform: translate(-1.88px, -5.69px); }
+  62.5% { transform: translate(-2.2px, -6.12px); }
+  66.6667% { transform: translate(-1.25px, -5.16px); }
+  70.8333% { transform: translate(-0.31px, -2.26px); }
+  75.0% { transform: translate(0.62px, 1.06px); }
+  79.1667% { transform: translate(1.57px, -0.43px); }
+  83.3333% { transform: translate(1.88px, -1.4px); }
+  87.5% { transform: translate(1.57px, -1.93px); }
+  91.6667% { transform: translate(1.25px, -2.46px); }
+  95.8333% { transform: translate(0.62px, -2.56px); }
+  100% { transform: translate(0.0px, 0.0px); }
+}
+@keyframes ksKeroShadowSnack {
+  0.0% { transform: translateX(0.0px) scale(1.0, 1.0); opacity: 0.17; }
+  4.1667% { transform: translateX(0.0px) scale(1.02, 1.01); opacity: 0.18; }
+  8.3333% { transform: translateX(-0.24px) scale(1.04, 1.03); opacity: 0.19; }
+  12.5% { transform: translateX(-0.72px) scale(1.06, 1.04); opacity: 0.2; }
+  16.6667% { transform: translateX(0.0px) scale(1.0, 1.0); opacity: 0.17; }
+  20.8333% { transform: translateX(0.72px) scale(0.87, 0.9); opacity: 0.13; }
+  25.0% { transform: translateX(1.21px) scale(0.83, 0.86); opacity: 0.12; }
+  29.1667% { transform: translateX(1.69px) scale(0.78, 0.83); opacity: 0.1; }
+  33.3333% { transform: translateX(2.17px) scale(0.78, 0.83); opacity: 0.1; }
+  37.5% { transform: translateX(1.69px) scale(0.78, 0.83); opacity: 0.1; }
+  41.6667% { transform: translateX(1.45px) scale(0.83, 0.86); opacity: 0.12; }
+  45.8333% { transform: translateX(0.72px) scale(0.87, 0.9); opacity: 0.13; }
+  50.0% { transform: translateX(-0.48px) scale(0.91, 0.93); opacity: 0.14; }
+  54.1667% { transform: translateX(-0.96px) scale(0.83, 0.86); opacity: 0.12; }
+  58.3333% { transform: translateX(-1.45px) scale(0.78, 0.83); opacity: 0.1; }
+  62.5% { transform: translateX(-1.69px) scale(0.78, 0.83); opacity: 0.1; }
+  66.6667% { transform: translateX(-0.96px) scale(0.83, 0.86); opacity: 0.12; }
+  70.8333% { transform: translateX(-0.24px) scale(0.96, 0.97); opacity: 0.16; }
+  75.0% { transform: translateX(0.48px) scale(1.0, 1.0); opacity: 0.17; }
+  79.1667% { transform: translateX(1.21px) scale(1.0, 1.0); opacity: 0.17; }
+  83.3333% { transform: translateX(1.45px) scale(0.96, 0.97); opacity: 0.16; }
+  87.5% { transform: translateX(1.21px) scale(0.91, 0.93); opacity: 0.14; }
+  91.6667% { transform: translateX(0.96px) scale(0.87, 0.9); opacity: 0.13; }
+  95.8333% { transform: translateX(0.48px) scale(0.83, 0.86); opacity: 0.12; }
+  100% { transform: translateX(0.0px) scale(1.0, 1.0); opacity: 0.17; }
 }
 
-@keyframes ksKeroHatPond {
-  0%,
-  75%,
-  100% {
-    transform: translate(0px, 0px) rotate(0deg);
-  }
-  8.3% {
-    transform: translate(-0.7px, 3.4px) rotate(-2deg);
-  }
-  12.5% {
-    transform: translate(0px, 0px) rotate(0deg);
-  }
-  20.8% {
-    transform: translate(1px, -7.8px) rotate(3deg);
-  }
-  25%,
-  29.2% {
-    transform: translate(1.1px, -9.8px) rotate(4deg);
-  }
-  37.5% {
-    transform: translate(0.7px, -4.4px) rotate(1deg);
-  }
-  41.7% {
-    transform: translate(0px, 1px) rotate(-2deg);
-  }
-  50% {
-    transform: translate(0px, -3.9px) rotate(1.5deg);
-  }
-  58.3% {
-    transform: translate(0.3px, -6.3px) rotate(2.5deg);
-  }
-  66.7% {
-    transform: translate(0.1px, -3.9px) rotate(1deg);
-  }
+@keyframes ksKeroSpriteCheer {
+  from { transform: translateX(0px); }
+  to { transform: translateX(-6171.36px); }
 }
-
-@keyframes ksKeroHatWardrobe {
-  0%,
-  75%,
-  100% {
-    transform: translate(0px, 0px) rotate(0deg);
-  }
-  8.3% {
-    transform: translate(-0.8px, 3.7px) rotate(-2deg);
-  }
-  12.5% {
-    transform: translate(0px, 0px) rotate(0deg);
-  }
-  20.8% {
-    transform: translate(1.1px, -8.5px) rotate(3deg);
-  }
-  25%,
-  29.2% {
-    transform: translate(1.2px, -10.6px) rotate(4deg);
-  }
-  37.5% {
-    transform: translate(0.8px, -4.8px) rotate(1deg);
-  }
-  41.7% {
-    transform: translate(0px, 1.1px) rotate(-2deg);
-  }
-  50% {
-    transform: translate(0px, -4.3px) rotate(1.5deg);
-  }
-  58.3% {
-    transform: translate(0.3px, -6.9px) rotate(2.5deg);
-  }
-  66.7% {
-    transform: translate(0.1px, -4.3px) rotate(1deg);
-  }
+@keyframes ksKeroHatCheer {
+  0.0% { transform: translate(0.0px, 0.0px) rotate(0.0deg); }
+  4.1667% { transform: translate(-1.29px, 0.0px) rotate(-0.32deg); }
+  8.3333% { transform: translate(-1.29px, 1.29px) rotate(-0.32deg); }
+  12.5% { transform: translate(-0.64px, 1.29px) rotate(-0.16deg); }
+  16.6667% { transform: translate(-2.57px, 1.29px) rotate(-0.64deg); }
+  20.8333% { transform: translate(-1.93px, 1.29px) rotate(-0.48deg); }
+  25.0% { transform: translate(-0.64px, 1.29px) rotate(-0.16deg); }
+  29.1667% { transform: translate(0.64px, 0.0px) rotate(0.16deg); }
+  33.3333% { transform: translate(2.57px, 0.0px) rotate(0.64deg); }
+  37.5% { transform: translate(3.86px, -1.29px) rotate(0.96deg); }
+  41.6667% { transform: translate(3.86px, -1.29px) rotate(0.96deg); }
+  45.8333% { transform: translate(3.86px, -1.29px) rotate(0.96deg); }
+  50.0% { transform: translate(8.36px, -1.29px) rotate(2.09deg); }
+  54.1667% { transform: translate(6.43px, -1.29px) rotate(1.61deg); }
+  58.3333% { transform: translate(2.57px, -1.29px) rotate(0.64deg); }
+  62.5% { transform: translate(6.43px, -1.29px) rotate(1.61deg); }
+  66.6667% { transform: translate(8.36px, -1.29px) rotate(2.09deg); }
+  70.8333% { transform: translate(3.86px, -1.29px) rotate(0.96deg); }
+  75.0% { transform: translate(5.14px, -1.29px) rotate(1.28deg); }
+  79.1667% { transform: translate(4.5px, -1.29px) rotate(1.12deg); }
+  83.3333% { transform: translate(3.86px, 0.0px) rotate(0.96deg); }
+  87.5% { transform: translate(4.5px, 0.0px) rotate(1.12deg); }
+  91.6667% { transform: translate(3.21px, 0.0px) rotate(0.8deg); }
+  95.8333% { transform: translate(1.29px, 0.0px) rotate(0.32deg); }
+  100% { transform: translate(0.0px, 0.0px) rotate(0.0deg); }
 }
-
-@keyframes ksKeroScarfPond {
-  0%,
-  75%,
-  100% {
-    transform: translate(0px, 0px) rotate(0deg);
-  }
-  8.3% {
-    transform: translate(-0.4px, 2.2px) rotate(-1deg);
-  }
-  12.5% {
-    transform: translate(0px, 0px) rotate(0deg);
-  }
-  20.8% {
-    transform: translate(0.6px, -5.2px) rotate(1.5deg);
-  }
-  25%,
-  29.2% {
-    transform: translate(0.7px, -6.6px) rotate(2deg);
-  }
-  37.5% {
-    transform: translate(0.4px, -2.9px) rotate(0.5deg);
-  }
-  41.7% {
-    transform: translate(0px, 0.7px) rotate(-1.5deg);
-  }
-  50% {
-    transform: translate(0px, -2.6px) rotate(1deg);
-  }
-  58.3% {
-    transform: translate(0.2px, -4.2px) rotate(1.5deg);
-  }
-  66.7% {
-    transform: translate(0.1px, -2.6px) rotate(0.5deg);
-  }
+@keyframes ksKeroScarfCheer {
+  0.0% { transform: translate(0.0px, 0.0px) rotate(0.0deg); }
+  4.1667% { transform: translate(-0.97px, 0.0px) rotate(-0.14deg); }
+  8.3333% { transform: translate(-0.97px, 1.29px) rotate(-0.14deg); }
+  12.5% { transform: translate(-0.48px, 2.19px) rotate(-0.07deg); }
+  16.6667% { transform: translate(-1.93px, 2.64px) rotate(-0.29deg); }
+  20.8333% { transform: translate(-1.45px, 2.64px) rotate(-0.22deg); }
+  25.0% { transform: translate(-0.48px, 2.19px) rotate(-0.07deg); }
+  29.1667% { transform: translate(0.48px, 0.0px) rotate(0.07deg); }
+  33.3333% { transform: translate(1.93px, -0.9px) rotate(0.29deg); }
+  37.5% { transform: translate(2.9px, -2.19px) rotate(0.43deg); }
+  41.6667% { transform: translate(2.9px, -2.64px) rotate(0.43deg); }
+  45.8333% { transform: translate(2.9px, -2.64px) rotate(0.43deg); }
+  50.0% { transform: translate(6.27px, -2.64px) rotate(0.94deg); }
+  54.1667% { transform: translate(4.82px, -2.64px) rotate(0.72deg); }
+  58.3333% { transform: translate(1.93px, -2.64px) rotate(0.29deg); }
+  62.5% { transform: translate(4.82px, -2.64px) rotate(0.72deg); }
+  66.6667% { transform: translate(6.27px, -2.64px) rotate(0.94deg); }
+  70.8333% { transform: translate(2.9px, -2.64px) rotate(0.43deg); }
+  75.0% { transform: translate(3.85px, -2.64px) rotate(0.58deg); }
+  79.1667% { transform: translate(3.38px, -2.19px) rotate(0.5deg); }
+  83.3333% { transform: translate(2.9px, -0.9px) rotate(0.43deg); }
+  87.5% { transform: translate(3.38px, -0.9px) rotate(0.5deg); }
+  91.6667% { transform: translate(2.41px, -0.9px) rotate(0.36deg); }
+  95.8333% { transform: translate(0.97px, -0.45px) rotate(0.14deg); }
+  100% { transform: translate(0.0px, 0.0px) rotate(0.0deg); }
 }
-
-@keyframes ksKeroScarfWardrobe {
-  0%,
-  75%,
-  100% {
-    transform: translate(0px, 0px) rotate(0deg);
-  }
-  8.3% {
-    transform: translate(-0.5px, 2.4px) rotate(-1deg);
-  }
-  12.5% {
-    transform: translate(0px, 0px) rotate(0deg);
-  }
-  20.8% {
-    transform: translate(0.7px, -5.7px) rotate(1.5deg);
-  }
-  25%,
-  29.2% {
-    transform: translate(0.8px, -7.2px) rotate(2deg);
-  }
-  37.5% {
-    transform: translate(0.5px, -3.2px) rotate(0.5deg);
-  }
-  41.7% {
-    transform: translate(0px, 0.8px) rotate(-1.5deg);
-  }
-  50% {
-    transform: translate(0px, -2.8px) rotate(1deg);
-  }
-  58.3% {
-    transform: translate(0.2px, -4.6px) rotate(1.5deg);
-  }
-  66.7% {
-    transform: translate(0.1px, -2.8px) rotate(0.5deg);
-  }
+@keyframes ksKeroPinCheer {
+  0.0% { transform: translate(0.0px, 0.0px); }
+  4.1667% { transform: translate(-0.84px, 0.0px); }
+  8.3333% { transform: translate(-0.84px, 1.29px); }
+  12.5% { transform: translate(-0.42px, 2.7px); }
+  16.6667% { transform: translate(-1.67px, 3.41px); }
+  20.8333% { transform: translate(-1.25px, 3.41px); }
+  25.0% { transform: translate(-0.42px, 2.7px); }
+  29.1667% { transform: translate(0.42px, 0.0px); }
+  33.3333% { transform: translate(1.67px, -1.41px); }
+  37.5% { transform: translate(2.51px, -2.7px); }
+  41.6667% { transform: translate(2.51px, -3.41px); }
+  45.8333% { transform: translate(2.51px, -3.41px); }
+  50.0% { transform: translate(5.43px, -3.41px); }
+  54.1667% { transform: translate(4.18px, -3.41px); }
+  58.3333% { transform: translate(1.67px, -3.41px); }
+  62.5% { transform: translate(4.18px, -3.41px); }
+  66.6667% { transform: translate(5.43px, -3.41px); }
+  70.8333% { transform: translate(2.51px, -3.41px); }
+  75.0% { transform: translate(3.34px, -3.41px); }
+  79.1667% { transform: translate(2.93px, -2.7px); }
+  83.3333% { transform: translate(2.51px, -1.41px); }
+  87.5% { transform: translate(2.93px, -1.41px); }
+  91.6667% { transform: translate(2.09px, -1.41px); }
+  95.8333% { transform: translate(0.84px, -0.71px); }
+  100% { transform: translate(0.0px, 0.0px); }
 }
-
-@keyframes ksKeroShadowPond {
-  0%,
-  75%,
-  100% {
-    transform: scale(1, 1);
-    opacity: 0.16;
-  }
-  8.3%,
-  41.7% {
-    transform: scale(1.09, 1.06);
-    opacity: 0.22;
-  }
-  25%,
-  29.2% {
-    transform: scale(0.74, 0.78);
-    opacity: 0.09;
-  }
-  58.3% {
-    transform: scale(0.87, 0.9);
-    opacity: 0.13;
-  }
+@keyframes ksKeroShadowCheer {
+  0.0% { transform: translateX(0.0px) scale(1.0, 1.0); opacity: 0.17; }
+  4.1667% { transform: translateX(-0.65px) scale(1.0, 1.0); opacity: 0.17; }
+  8.3333% { transform: translateX(-0.65px) scale(1.03, 1.02); opacity: 0.19; }
+  12.5% { transform: translateX(-0.32px) scale(1.03, 1.02); opacity: 0.19; }
+  16.6667% { transform: translateX(-1.28px) scale(1.03, 1.02); opacity: 0.19; }
+  20.8333% { transform: translateX(-0.96px) scale(1.03, 1.02); opacity: 0.19; }
+  25.0% { transform: translateX(-0.32px) scale(1.03, 1.02); opacity: 0.19; }
+  29.1667% { transform: translateX(0.32px) scale(1.0, 1.0); opacity: 0.17; }
+  33.3333% { transform: translateX(1.28px) scale(0.88, 0.91); opacity: 0.13; }
+  37.5% { transform: translateX(1.93px) scale(0.83, 0.86); opacity: 0.12; }
+  41.6667% { transform: translateX(1.93px) scale(0.77, 0.82); opacity: 0.1; }
+  45.8333% { transform: translateX(1.93px) scale(0.77, 0.82); opacity: 0.1; }
+  50.0% { transform: translateX(4.18px) scale(0.77, 0.82); opacity: 0.1; }
+  54.1667% { transform: translateX(3.21px) scale(0.77, 0.82); opacity: 0.1; }
+  58.3333% { transform: translateX(1.28px) scale(0.77, 0.82); opacity: 0.1; }
+  62.5% { transform: translateX(3.21px) scale(0.77, 0.82); opacity: 0.1; }
+  66.6667% { transform: translateX(4.18px) scale(0.77, 0.82); opacity: 0.1; }
+  70.8333% { transform: translateX(1.93px) scale(0.77, 0.82); opacity: 0.1; }
+  75.0% { transform: translateX(2.57px) scale(0.77, 0.82); opacity: 0.1; }
+  79.1667% { transform: translateX(2.25px) scale(0.83, 0.86); opacity: 0.12; }
+  83.3333% { transform: translateX(1.93px) scale(0.88, 0.91); opacity: 0.13; }
+  87.5% { transform: translateX(2.25px) scale(0.88, 0.91); opacity: 0.13; }
+  91.6667% { transform: translateX(1.6px) scale(0.88, 0.91); opacity: 0.13; }
+  95.8333% { transform: translateX(0.65px) scale(0.94, 0.95); opacity: 0.15; }
+  100% { transform: translateX(0.0px) scale(1.0, 1.0); opacity: 0.17; }
 }
 
 @keyframes ksPondPadBob {
@@ -479,7 +639,7 @@ textarea:focus-visible {
     transform: scale(0.92);
   }
   41.7% {
-    opacity: 0.32;
+    opacity: 0.34;
     transform: scale(0.92);
   }
   96%,
@@ -487,6 +647,85 @@ textarea:focus-visible {
     opacity: 0;
     transform: scale(1.32);
   }
+}
+
+@keyframes ksPondTapRipple {
+  0% {
+    opacity: 0.72;
+    transform: scale(0.32);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.65);
+  }
+}
+
+@keyframes ksDropletFall {
+  0% {
+    opacity: 0;
+    transform: translate(0px, -42px) scale(0.8);
+  }
+  22% {
+    opacity: 1;
+    transform: translate(0px, -30px) scale(1);
+  }
+  82% {
+    opacity: 1;
+    transform: translate(0px, 0px) scale(1.05, 0.9);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(0px, 2px) scale(1.3, 0.45);
+  }
+}
+
+@keyframes ksBlossomWaterReact {
+  0% { transform: rotate(0deg) translateY(0px); }
+  25% { transform: rotate(-6deg) translateY(-2.5px); }
+  55% { transform: rotate(4deg) translateY(-1px); }
+  80% { transform: rotate(-2deg) translateY(0px); }
+  100% { transform: rotate(0deg) translateY(0px); }
+}
+
+@keyframes ksPetalUnfoldOuterL {
+  0% { opacity: 0.25; transform: scale(0.28) rotate(36deg); }
+  65% { opacity: 1; transform: scale(1.08) rotate(-4deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+
+@keyframes ksPetalUnfoldOuterR {
+  0% { opacity: 0.25; transform: scale(0.28) rotate(-36deg); }
+  65% { opacity: 1; transform: scale(1.08) rotate(4deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+
+@keyframes ksPetalUnfoldMidL {
+  0%, 18% { opacity: 0.2; transform: scale(0.25) rotate(26deg); }
+  72% { opacity: 1; transform: scale(1.06) rotate(-3deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+
+@keyframes ksPetalUnfoldMidR {
+  0%, 18% { opacity: 0.2; transform: scale(0.25) rotate(-26deg); }
+  72% { opacity: 1; transform: scale(1.06) rotate(3deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+
+@keyframes ksPetalUnfoldCenter {
+  0%, 34% { opacity: 0.2; transform: scale(0.25, 0.35); }
+  78% { opacity: 1; transform: scale(1.07, 1.07); }
+  100% { opacity: 1; transform: scale(1, 1); }
+}
+
+@keyframes ksBlossomCorePop {
+  0%, 46% { opacity: 0; transform: scale(0.2); }
+  80% { opacity: 1; transform: scale(1.18); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes ksBlossomLabelFade {
+  0%, 50% { opacity: 0; transform: translateY(3px); }
+  100% { opacity: 1; transform: translateY(0px); }
 }
 
 @keyframes ksReedSway {
@@ -509,48 +748,219 @@ textarea:focus-visible {
   }
 }
 
+/* Authored dragonfly path: perched still 0-42%, glide L 42-56%, perch 56-74%, glide R 74-88%, rest 88-100% */
+@keyframes ksDragonflyFlight {
+  0%, 42% { transform: translate(446px, 98px) scaleX(-1) rotate(0deg); }
+  46% { transform: translate(392px, 54px) scaleX(-1) rotate(-14deg); }
+  51% { transform: translate(278px, 34px) scaleX(-1) rotate(-4deg); }
+  56% { transform: translate(118px, 48px) scaleX(-1) rotate(12deg); }
+  60%, 74% { transform: translate(100px, 96px) scaleX(1) rotate(0deg); }
+  78% { transform: translate(168px, 46px) scaleX(1) rotate(-12deg); }
+  83% { transform: translate(310px, 30px) scaleX(1) rotate(-2deg); }
+  88% { transform: translate(422px, 58px) scaleX(1) rotate(14deg); }
+  92%, 100% { transform: translate(446px, 98px) scaleX(-1) rotate(0deg); }
+}
+
+@keyframes ksDragonflyWing {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(0.32); }
+}
+
+/* Directional route / step / sheet transitions (140-220 ms) */
+@keyframes ksNavEnterForward {
+  from { opacity: 0; transform: translateX(14px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes ksNavEnterBackward {
+  from { opacity: 0; transform: translateX(-14px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes ksStepEnter {
+  from { opacity: 0; transform: translateX(12px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes ksSheetEnter {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Reward choreography (7D) */
+@keyframes ksCheckDraw {
+  from { stroke-dashoffset: 24; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes ksChoiceSettle {
+  0% { transform: scale(0.985); }
+  55% { transform: scale(1.015); }
+  100% { transform: scale(1); }
+}
+
+@keyframes ksChestLidOpen {
+  0% { transform: rotate(0deg); }
+  45% { transform: rotate(-58deg); }
+  72% { transform: rotate(-48deg); }
+  100% { transform: rotate(-54deg); }
+}
+
+@keyframes ksChestGlow {
+  0% { opacity: 0; transform: scale(0.55); }
+  45% { opacity: 0.92; transform: scale(1.05); }
+  100% { opacity: 0.25; transform: scale(1.3); }
+}
+
+@keyframes ksNodePulse {
+  0% { transform: scale(1); opacity: 0.85; }
+  50% { transform: scale(1.16); opacity: 0.35; }
+  100% { transform: scale(1.28); opacity: 0; }
+}
+
+@keyframes ksCelebrationPadCompress {
+  0%, 100% { transform: scale(1, 1); }
+  20% { transform: scale(1.07, 0.88); }
+  50% { transform: scale(0.97, 1.03); }
+  78% { transform: scale(1.05, 0.91); }
+}
+
+@keyframes ksCelebrationPinPop {
+  0%, 28% { opacity: 0; transform: translateY(8px) scale(0.45); }
+  68% { opacity: 1; transform: translateY(-4px) scale(1.1); }
+  100% { opacity: 1; transform: translateY(0px) scale(1); }
+}
+
+/* Six world ambient & completion overlays (7C) */
+@keyframes ksWorldGrassBend {
+  0%, 100% { transform: rotate(-4deg); }
+  50% { transform: rotate(5deg); }
+}
+
+@keyframes ksWorldBudOpen {
+  0% { opacity: 0; transform: scale(0.35); }
+  65% { opacity: 1; transform: scale(1.12); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes ksWorldWindRibbon {
+  0% { opacity: 0; transform: translateX(-28px); }
+  25%, 70% { opacity: 0.55; }
+  100% { opacity: 0; transform: translateX(36px); }
+}
+
+@keyframes ksWorldTrailDraw {
+  from { stroke-dashoffset: 64; opacity: 0; }
+  to { stroke-dashoffset: 0; opacity: 0.85; }
+}
+
+@keyframes ksWorldBubbleRise {
+  0% { opacity: 0; transform: translateY(12px) scale(0.75); }
+  25% { opacity: 0.65; }
+  85% { opacity: 0.5; }
+  100% { opacity: 0; transform: translateY(-34px) scale(1.08); }
+}
+
+@keyframes ksWorldWaveReach {
+  0% { opacity: 0; transform: translateX(-16px) scaleX(0.7); }
+  50% { opacity: 0.78; }
+  100% { opacity: 0.4; transform: translateX(6px) scaleX(1.05); }
+}
+
+@keyframes ksWorldSnowDrift {
+  0% { opacity: 0; transform: translate(-4px, -10px); }
+  20%, 80% { opacity: 0.8; }
+  100% { opacity: 0; transform: translate(8px, 38px); }
+}
+
+@keyframes ksWorldFireflyDrift {
+  0%, 100% { opacity: 0.25; transform: translate(0px, 0px); }
+  50% { opacity: 0.92; transform: translate(6px, -7px); }
+}
+
+@keyframes ksWorldStarJoin {
+  0% { opacity: 0; transform: scale(0.4); }
+  65% { opacity: 1; transform: scale(1.25); }
+  100% { opacity: 0.95; transform: scale(1); }
+}
+
+@keyframes ksWorldCloudGlide {
+  0%, 100% { transform: translateX(-18px); }
+  50% { transform: translateX(18px); }
+}
+
+@keyframes ksWorldWarmLight {
+  0% { opacity: 0; transform: scale(0.7); }
+  55% { opacity: 0.85; transform: scale(1.06); }
+  100% { opacity: 0.45; transform: scale(1); }
+}
+
+/* Class bindings */
 .ks-kero-sprite-track {
   will-change: transform;
 }
 
-.ks-kero-sprite-pond {
-  animation: ksKeroSpritePond 1.92s steps(24, end) infinite;
-}
-
+.ks-kero-sprite-pond,
 .ks-kero-sprite-wardrobe {
   will-change: transform;
-  animation: ksKeroSpriteWardrobe 1.92s steps(24, end) infinite;
+  animation-duration: 1.92s;
+  animation-timing-function: steps(24, end);
+  animation-iteration-count: infinite;
 }
 
-.ks-kero-hat-pond {
-  transform-box: fill-box;
-  transform-origin: center bottom;
-  animation: ksKeroHatPond 1.92s linear infinite;
-}
-
+.ks-kero-hat-pond,
 .ks-kero-hat-wardrobe {
   transform-box: fill-box;
   transform-origin: center bottom;
-  animation: ksKeroHatWardrobe 1.92s linear infinite;
+  animation-duration: 1.92s;
+  animation-timing-function: step-end;
+  animation-iteration-count: infinite;
 }
 
-.ks-kero-scarf-pond {
-  transform-box: fill-box;
-  transform-origin: center top;
-  animation: ksKeroScarfPond 1.92s linear infinite;
-}
-
+.ks-kero-scarf-pond,
 .ks-kero-scarf-wardrobe {
   transform-box: fill-box;
   transform-origin: center top;
-  animation: ksKeroScarfWardrobe 1.92s linear infinite;
+  animation-duration: 1.92s;
+  animation-timing-function: step-end;
+  animation-iteration-count: infinite;
 }
 
-.ks-kero-shadow-pond {
+.ks-kero-pin-pond,
+.ks-kero-pin-wardrobe {
   transform-box: fill-box;
   transform-origin: center;
-  animation: ksKeroShadowPond 1.92s linear infinite;
+  animation-duration: 1.92s;
+  animation-timing-function: step-end;
+  animation-iteration-count: infinite;
 }
+
+.ks-kero-shadow-pond,
+.ks-kero-shadow-wardrobe {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation-duration: 1.92s;
+  animation-timing-function: step-end;
+  animation-iteration-count: infinite;
+}
+
+.ks-kero-anim-sprite-idle { animation-name: ksKeroSpriteIdle; }
+.ks-kero-anim-hat-idle { animation-name: ksKeroHatIdle; }
+.ks-kero-anim-scarf-idle { animation-name: ksKeroScarfIdle; }
+.ks-kero-anim-pin-idle { animation-name: ksKeroPinIdle; }
+.ks-kero-anim-shadow-idle { animation-name: ksKeroShadowIdle; }
+
+.ks-kero-anim-sprite-snack { animation-name: ksKeroSpriteSnack; }
+.ks-kero-anim-hat-snack { animation-name: ksKeroHatSnack; }
+.ks-kero-anim-scarf-snack { animation-name: ksKeroScarfSnack; }
+.ks-kero-anim-pin-snack { animation-name: ksKeroPinSnack; }
+.ks-kero-anim-shadow-snack { animation-name: ksKeroShadowSnack; }
+
+.ks-kero-anim-sprite-cheer { animation-name: ksKeroSpriteCheer; }
+.ks-kero-anim-hat-cheer { animation-name: ksKeroHatCheer; }
+.ks-kero-anim-scarf-cheer { animation-name: ksKeroScarfCheer; }
+.ks-kero-anim-pin-cheer { animation-name: ksKeroPinCheer; }
+.ks-kero-anim-shadow-cheer { animation-name: ksKeroShadowCheer; }
 
 .ks-pond-pad-bob {
   animation: ksPondPadBob 1.92s ease-in-out infinite;
@@ -560,6 +970,47 @@ textarea:focus-visible {
   transform-box: fill-box;
   transform-origin: center;
   animation: ksPondAmbientRipple 1.92s ease-out infinite;
+}
+
+.ks-pond-tap-ripple {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ksPondTapRipple 880ms var(--ks-ease-out) forwards;
+}
+
+.ks-pond-droplet {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ksDropletFall 280ms cubic-bezier(0.32, 0, 0.67, 0.1) forwards;
+}
+
+.ks-blossom-water-react {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: ksBlossomWaterReact 640ms var(--ks-ease-out) forwards;
+}
+
+.ks-petal-outer-l,
+.ks-petal-outer-r,
+.ks-petal-mid-l,
+.ks-petal-mid-r,
+.ks-petal-center {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.ks-petal-outer-l { animation: ksPetalUnfoldOuterL var(--ks-dur-blossom) var(--ks-ease-out) both; }
+.ks-petal-outer-r { animation: ksPetalUnfoldOuterR var(--ks-dur-blossom) var(--ks-ease-out) both; }
+.ks-petal-mid-l { animation: ksPetalUnfoldMidL var(--ks-dur-blossom) var(--ks-ease-out) both; }
+.ks-petal-mid-r { animation: ksPetalUnfoldMidR var(--ks-dur-blossom) var(--ks-ease-out) both; }
+.ks-petal-center { animation: ksPetalUnfoldCenter var(--ks-dur-blossom) var(--ks-ease-out) both; }
+.ks-blossom-core-pop {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ksBlossomCorePop var(--ks-dur-blossom) var(--ks-ease-out) both;
+}
+.ks-blossom-label-reveal {
+  animation: ksBlossomLabelFade var(--ks-dur-blossom) var(--ks-ease-out) both;
 }
 
 .ks-reed-sway-1 {
@@ -584,6 +1035,132 @@ textarea:focus-visible {
   animation: ksBlossomFloat 3.8s ease-in-out infinite;
 }
 
+.ks-dragonfly {
+  animation: ksDragonflyFlight 14s ease-in-out infinite;
+}
+
+.ks-dragonfly-wing {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: ksDragonflyWing 140ms ease-in-out infinite;
+}
+
+.ks-nav-enter-forward {
+  animation: ksNavEnterForward var(--ks-dur-nav) var(--ks-ease-out);
+}
+
+.ks-nav-enter-backward {
+  animation: ksNavEnterBackward var(--ks-dur-nav) var(--ks-ease-out);
+}
+
+.ks-step-enter {
+  animation: ksStepEnter var(--ks-dur-step) var(--ks-ease-out);
+}
+
+.ks-sheet-enter {
+  animation: ksSheetEnter var(--ks-dur-sheet) var(--ks-ease-out);
+}
+
+.ks-check-draw {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 0;
+  animation: ksCheckDraw var(--ks-dur-check) var(--ks-ease-out) both;
+}
+
+.ks-choice-settle {
+  animation: ksChoiceSettle var(--ks-dur-check) var(--ks-ease-out);
+}
+
+.ks-chest-lid-open {
+  transform-box: fill-box;
+  transform-origin: left bottom;
+  animation: ksChestLidOpen var(--ks-dur-chest) var(--ks-ease-out) forwards;
+}
+
+.ks-chest-glow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ksChestGlow var(--ks-dur-chest) var(--ks-ease-out) forwards;
+}
+
+.ks-node-pulse {
+  animation: ksNodePulse 760ms var(--ks-ease-out) forwards;
+}
+
+.ks-celebration-pad {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ksCelebrationPadCompress 780ms var(--ks-ease-out) forwards;
+}
+
+.ks-celebration-pin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ksCelebrationPinPop 920ms var(--ks-ease-out) both;
+}
+
+.ks-world-grass {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: ksWorldGrassBend 4.2s ease-in-out infinite;
+}
+
+.ks-world-bud {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: ksWorldBudOpen 560ms var(--ks-ease-out) both;
+}
+
+.ks-world-wind {
+  animation: ksWorldWindRibbon 6.4s ease-in-out infinite;
+}
+
+.ks-world-trail {
+  stroke-dasharray: 64;
+  stroke-dashoffset: 0;
+  animation: ksWorldTrailDraw 620ms var(--ks-ease-out) both;
+}
+
+.ks-world-bubble {
+  animation: ksWorldBubbleRise 5.2s ease-in-out infinite;
+}
+
+.ks-world-wave {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: ksWorldWaveReach 780ms var(--ks-ease-out) both;
+}
+
+.ks-world-snow {
+  animation: ksWorldSnowDrift 7.2s linear infinite;
+}
+
+.ks-world-firefly {
+  animation: ksWorldFireflyDrift 4.6s ease-in-out infinite;
+}
+
+.ks-world-star {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ksWorldStarJoin 640ms var(--ks-ease-out) both;
+}
+
+.ks-world-cloud {
+  animation: ksWorldCloudGlide 10s ease-in-out infinite;
+}
+
+.ks-world-light {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ksWorldWarmLight 820ms var(--ks-ease-out) both;
+}
+
+/* Pause covered / offscreen / hidden scenes as one unit */
+.ks-scene-paused,
+.ks-scene-paused * {
+  animation-play-state: paused !important;
+}
+
 .ks-wardrobe-stage {
   perspective: 720px;
 }
@@ -606,23 +1183,64 @@ textarea:focus-visible {
   .ks-hop-reward,
   .ks-blossom-open,
   .ks-pond-ripple,
+  .ks-pond-tap-ripple,
+  .ks-pond-droplet,
+  .ks-blossom-water-react,
+  .ks-petal-outer-l,
+  .ks-petal-outer-r,
+  .ks-petal-mid-l,
+  .ks-petal-mid-r,
+  .ks-petal-center,
+  .ks-blossom-core-pop,
+  .ks-blossom-label-reveal,
   .ks-kero-sprite-pond,
   .ks-kero-sprite-wardrobe,
   .ks-kero-hat-pond,
   .ks-kero-hat-wardrobe,
   .ks-kero-scarf-pond,
   .ks-kero-scarf-wardrobe,
+  .ks-kero-pin-pond,
+  .ks-kero-pin-wardrobe,
   .ks-kero-shadow-pond,
+  .ks-kero-shadow-wardrobe,
   .ks-pond-pad-bob,
   .ks-pond-ambient-ripple,
   .ks-reed-sway-1,
   .ks-reed-sway-2,
   .ks-reed-sway-3,
   .ks-blossom-float,
+  .ks-dragonfly,
+  .ks-dragonfly-wing,
+  .ks-nav-enter-forward,
+  .ks-nav-enter-backward,
+  .ks-step-enter,
+  .ks-sheet-enter,
+  .ks-check-draw,
+  .ks-choice-settle,
+  .ks-chest-lid-open,
+  .ks-chest-glow,
+  .ks-node-pulse,
+  .ks-celebration-pad,
+  .ks-celebration-pin,
+  .ks-world-grass,
+  .ks-world-bud,
+  .ks-world-wind,
+  .ks-world-trail,
+  .ks-world-bubble,
+  .ks-world-wave,
+  .ks-world-snow,
+  .ks-world-firefly,
+  .ks-world-star,
+  .ks-world-cloud,
+  .ks-world-light,
   .animate-bounce,
   .animate-pulse,
   .animate-spin {
     animation: none !important;
+  }
+
+  .ks-dragonfly {
+    transform: translate(446px, 98px) scaleX(-1);
   }
 
   .duo-btn-green:active:not(:disabled),
@@ -649,22 +1267,63 @@ textarea:focus-visible {
 :root[data-reduced-motion='true'] .ks-hop-reward,
 :root[data-reduced-motion='true'] .ks-blossom-open,
 :root[data-reduced-motion='true'] .ks-pond-ripple,
+:root[data-reduced-motion='true'] .ks-pond-tap-ripple,
+:root[data-reduced-motion='true'] .ks-pond-droplet,
+:root[data-reduced-motion='true'] .ks-blossom-water-react,
+:root[data-reduced-motion='true'] .ks-petal-outer-l,
+:root[data-reduced-motion='true'] .ks-petal-outer-r,
+:root[data-reduced-motion='true'] .ks-petal-mid-l,
+:root[data-reduced-motion='true'] .ks-petal-mid-r,
+:root[data-reduced-motion='true'] .ks-petal-center,
+:root[data-reduced-motion='true'] .ks-blossom-core-pop,
+:root[data-reduced-motion='true'] .ks-blossom-label-reveal,
 :root[data-reduced-motion='true'] .ks-kero-sprite-pond,
 :root[data-reduced-motion='true'] .ks-kero-sprite-wardrobe,
 :root[data-reduced-motion='true'] .ks-kero-hat-pond,
 :root[data-reduced-motion='true'] .ks-kero-hat-wardrobe,
 :root[data-reduced-motion='true'] .ks-kero-scarf-pond,
 :root[data-reduced-motion='true'] .ks-kero-scarf-wardrobe,
+:root[data-reduced-motion='true'] .ks-kero-pin-pond,
+:root[data-reduced-motion='true'] .ks-kero-pin-wardrobe,
 :root[data-reduced-motion='true'] .ks-kero-shadow-pond,
+:root[data-reduced-motion='true'] .ks-kero-shadow-wardrobe,
 :root[data-reduced-motion='true'] .ks-pond-pad-bob,
 :root[data-reduced-motion='true'] .ks-pond-ambient-ripple,
 :root[data-reduced-motion='true'] .ks-reed-sway-1,
 :root[data-reduced-motion='true'] .ks-reed-sway-2,
 :root[data-reduced-motion='true'] .ks-reed-sway-3,
 :root[data-reduced-motion='true'] .ks-blossom-float,
+:root[data-reduced-motion='true'] .ks-dragonfly,
+:root[data-reduced-motion='true'] .ks-dragonfly-wing,
+:root[data-reduced-motion='true'] .ks-nav-enter-forward,
+:root[data-reduced-motion='true'] .ks-nav-enter-backward,
+:root[data-reduced-motion='true'] .ks-step-enter,
+:root[data-reduced-motion='true'] .ks-sheet-enter,
+:root[data-reduced-motion='true'] .ks-check-draw,
+:root[data-reduced-motion='true'] .ks-choice-settle,
+:root[data-reduced-motion='true'] .ks-chest-lid-open,
+:root[data-reduced-motion='true'] .ks-chest-glow,
+:root[data-reduced-motion='true'] .ks-node-pulse,
+:root[data-reduced-motion='true'] .ks-celebration-pad,
+:root[data-reduced-motion='true'] .ks-celebration-pin,
+:root[data-reduced-motion='true'] .ks-world-grass,
+:root[data-reduced-motion='true'] .ks-world-bud,
+:root[data-reduced-motion='true'] .ks-world-wind,
+:root[data-reduced-motion='true'] .ks-world-trail,
+:root[data-reduced-motion='true'] .ks-world-bubble,
+:root[data-reduced-motion='true'] .ks-world-wave,
+:root[data-reduced-motion='true'] .ks-world-snow,
+:root[data-reduced-motion='true'] .ks-world-firefly,
+:root[data-reduced-motion='true'] .ks-world-star,
+:root[data-reduced-motion='true'] .ks-world-cloud,
+:root[data-reduced-motion='true'] .ks-world-light,
 :root[data-reduced-motion='true'] .animate-bounce,
 :root[data-reduced-motion='true'] .animate-pulse {
   animation: none !important;
+}
+
+:root[data-reduced-motion='true'] .ks-dragonfly {
+  transform: translate(446px, 98px) scaleX(-1);
 }
 
 :root[data-reduced-motion='true'] .duo-btn-green:active:not(:disabled),

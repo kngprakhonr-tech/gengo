@@ -35,6 +35,7 @@ import {
   syncLessonAndWorldUnlocks,
   toggleSavedSign,
   WardrobeSlot,
+  WORLD_BACKDROP_BY_LEVEL,
 } from './state/companionStore';
 import {
   DetectedToken,
@@ -60,6 +61,13 @@ const DuoAuthModal = lazy(() =>
 const KeroWardrobe = lazy(() =>
   import('./components/KeroWardrobe').then((m) => ({ default: m.KeroWardrobe }))
 );
+
+const TAB_ORDER: Record<AppDestination, number> = {
+  learn: 0,
+  camera: 1,
+  dictionary: 2,
+  profile: 3,
+};
 
 const SETTINGS_KEY = 'kerosign_settings_v1';
 const ONBOARDING_KEY = 'kerosign_onboarding_done_v1';
@@ -152,9 +160,11 @@ export function App() {
   companionRef.current = companion;
 
   const [activeTab, setActiveTab] = useState<AppDestination>('learn');
+  const [navDirection, setNavDirection] = useState<'forward' | 'backward' | 'none'>('none');
   const [immersiveLesson, setImmersiveLesson] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [learnExpandedLevel, setLearnExpandedLevel] = useState<number | undefined>(undefined);
+  const [newlyBloomedKeys, setNewlyBloomedKeys] = useState<string[]>([]);
   const mainScrollRef = useRef<HTMLElement | null>(null);
   const scrollByTabRef = useRef<Partial<Record<AppDestination, number>>>({});
 
@@ -162,6 +172,9 @@ export function App() {
     (nextTab: AppDestination) => {
       if (mainScrollRef.current) {
         scrollByTabRef.current[activeTab] = mainScrollRef.current.scrollTop;
+      }
+      if (nextTab !== activeTab) {
+        setNavDirection(TAB_ORDER[nextTab] > TAB_ORDER[activeTab] ? 'forward' : 'backward');
       }
       setActiveTab(nextTab);
     },
@@ -193,6 +206,7 @@ export function App() {
   const [showSettingsView, setShowSettingsView] = useState<boolean>(false);
   const [showAuthModal, setShowAuthModal] = useState<boolean>(false);
   const [showWardrobe, setShowWardrobe] = useState<boolean>(false);
+  const [wardrobeInitialSlot, setWardrobeInitialSlot] = useState<WardrobeSlot>('headwear');
 
   const [signSystem, setSignSystem] = useState<SignSystem>(initialProgress.signSystem);
   const [hasSwitchedSystem, setHasSwitchedSystem] = useState<boolean>(
@@ -201,9 +215,14 @@ export function App() {
   const [completedLessons, setCompletedLessons] = useState<string[]>(
     initialProgress.completedLessons
   );
+  const completedLessonsRef = useRef<string[]>(completedLessons);
+  completedLessonsRef.current = completedLessons;
+
   const [claimedChests, setClaimedChests] = useState<number[]>(
     initialProgress.claimedChests
   );
+  const claimedChestsRef = useRef<number[]>(claimedChests);
+  claimedChestsRef.current = claimedChests;
   const [claimedQuests, setClaimedQuests] = useState<string[]>(
     initialProgress.claimedQuests
   );
@@ -385,34 +404,99 @@ export function App() {
     setShowOnboarding(false);
   };
 
+  const openWardrobeTo = useCallback((slot: WardrobeSlot = 'headwear') => {
+    setWardrobeInitialSlot(slot);
+    setShowWardrobe(true);
+  }, []);
+
+  const handleMarkBlossomSeen = useCallback((key: string) => {
+    setNewlyBloomedKeys((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : prev));
+  }, []);
+
   const handleCompleteLesson = (
     lessonId: string,
     xpEarned: number,
     gemsEarned: number
   ) => {
     setHearts((h) => Math.min(5, h + 1));
-    if (!completedLessons.includes(lessonId)) {
-      setCompletedLessons((prev) => [...prev, lessonId]);
-      setXp((prev) => prev + xpEarned);
-      setGems((prev) => prev + gemsEarned);
-      announce(
-        settings.uiLanguage === 'en'
-          ? `Completed lesson ${lessonId}, earned ${xpEarned} XP`
-          : `เรียนจบบทที่ ${lessonId} ได้รับ ${xpEarned} XP`
-      );
+    const alreadyDone = completedLessonsRef.current.includes(lessonId);
+    if (alreadyDone) {
+      return {
+        firstTime: false,
+        unlockedNow: [] as string[],
+        worldCompletedLevel: null as number | null,
+        unlockedBackdropId: null as string | null,
+      };
     }
+
+    const nextCompleted = [...completedLessonsRef.current, lessonId];
+    completedLessonsRef.current = nextCompleted;
+    setCompletedLessons(nextCompleted);
+    setXp((prev) => prev + xpEarned);
+    setGems((prev) => prev + gemsEarned);
+
+    const synced = syncLessonAndWorldUnlocks(companionRef.current, {
+      completedLessons: nextCompleted,
+      claimedChests: claimedChestsRef.current,
+      levelLessons: levelLessonsList,
+    });
+    companionRef.current = synced.nextState;
+    setCompanion(synced.nextState);
+
+    let worldCompletedLevel: number | null = null;
+    let unlockedBackdropId: string | null = null;
+    for (const lvl of levelLessonsList) {
+      if (lvl.lessonIds.includes(lessonId) && lvl.lessonIds.every((id) => nextCompleted.includes(id))) {
+        const bgId = WORLD_BACKDROP_BY_LEVEL[lvl.level];
+        if (bgId && synced.unlockedNow.includes(bgId)) {
+          worldCompletedLevel = lvl.level;
+          unlockedBackdropId = bgId;
+        }
+      }
+    }
+
+    announce(
+      settings.uiLanguage === 'en'
+        ? `Completed lesson ${lessonId}, earned ${xpEarned} XP`
+        : `เรียนจบบทที่ ${lessonId} ได้รับ ${xpEarned} XP`
+    );
+
+    return {
+      firstTime: true,
+      unlockedNow: synced.unlockedNow,
+      worldCompletedLevel,
+      unlockedBackdropId,
+    };
   };
 
   const handleClaimChest = (level: number, bonusGems: number) => {
-    if (!claimedChests.includes(level)) {
-      setClaimedChests((prev) => [...prev, level]);
-      setGems((g) => g + bonusGems);
-      announce(
-        settings.uiLanguage === 'en'
-          ? `Opened LV ${level} chest, earned ${bonusGems} gems`
-          : `เปิดหีบสมบัติ LV ${level} ได้รับ ${bonusGems} อัญมณี`
-      );
+    if (claimedChestsRef.current.includes(level)) {
+      return { claimed: false, bonusGems: 0, unlockedNow: [] as string[] };
     }
+    const nextChests = [...claimedChestsRef.current, level];
+    claimedChestsRef.current = nextChests;
+    setClaimedChests(nextChests);
+    setGems((g) => g + bonusGems);
+
+    const synced = syncLessonAndWorldUnlocks(companionRef.current, {
+      completedLessons: completedLessonsRef.current,
+      claimedChests: nextChests,
+      levelLessons: levelLessonsList,
+    });
+    companionRef.current = synced.nextState;
+    setCompanion(synced.nextState);
+
+    announce(
+      settings.uiLanguage === 'en'
+        ? `Opened LV ${level} chest, earned ${bonusGems} gems`
+        : `เปิดหีบสมบัติ LV ${level} ได้รับ ${bonusGems} อัญมณี`
+    );
+
+    return {
+      claimed: true,
+      bonusGems,
+      unlockedNow: synced.unlockedNow,
+    };
   };
 
   const handleRecordQuizOutcome = (opts: {
@@ -423,8 +507,13 @@ export function App() {
     const outcome = recordQuizOutcome(companionRef.current, opts);
     companionRef.current = outcome.nextState;
     setCompanion(outcome.nextState);
+    if (outcome.blossomAdded) {
+      const key = outcome.blossomAdded.key;
+      setNewlyBloomedKeys((prev) => (prev.includes(key) ? prev : [...prev, key]));
+    }
     return {
       blossomAdded: Boolean(outcome.blossomAdded),
+      blossomKey: outcome.blossomAdded?.key ?? null,
       unlockedNow: outcome.unlockedNow,
     };
   };
@@ -491,6 +580,7 @@ export function App() {
     <>
       <AppShell
         activeTab={activeTab}
+        navDirection={navDirection}
         mainRef={mainScrollRef}
         onSelectTab={(tab) => {
           playTap();
@@ -560,6 +650,7 @@ export function App() {
               switchTabPreservingScroll('dictionary');
             }}
             onOpenPond={() => switchTabPreservingScroll('profile')}
+            onOpenWardrobe={openWardrobeTo}
             onImmersiveChange={setImmersiveLesson}
           />
         )}
@@ -651,6 +742,9 @@ export function App() {
             uiLanguage={settings.uiLanguage}
             reducedMotion={effectiveReducedMotion}
             compactCompanion={settings.compactCompanion}
+            pondPaused={showWardrobe || showSettingsView || showAuthModal}
+            newlyBloomedKeys={newlyBloomedKeys}
+            onMarkBlossomSeen={handleMarkBlossomSeen}
             xp={xp}
             gems={gems}
             legacyStreak={streak}
@@ -678,7 +772,7 @@ export function App() {
               setShowAuthModal(true);
             }}
             onOpenSettings={() => setShowSettingsView(true)}
-            onOpenWardrobe={() => setShowWardrobe(true)}
+            onOpenWardrobe={() => openWardrobeTo('headwear')}
             onFeedKero={() =>
               setCompanion((prev) => ({ ...prev, snackCount: prev.snackCount + 1 }))
             }
@@ -774,6 +868,7 @@ export function App() {
         <Suspense fallback={overlayFallback}>
           <KeroWardrobe
             open={showWardrobe}
+            initialSlot={wardrobeInitialSlot}
             onClose={() => setShowWardrobe(false)}
             companion={companion}
             uiLanguage={settings.uiLanguage}

@@ -1,5 +1,5 @@
 import React, { useId } from 'react';
-import { CheckCircle2, XCircle } from 'lucide-react';
+import { XCircle } from 'lucide-react';
 import { SignEntry, SignSystem, UiLanguage } from '../types/sign';
 import { getSignPrimaryLabel } from '../utils/signMedia';
 import { ActionButton } from './ActionButton';
@@ -46,9 +46,9 @@ export const ChoiceGroup: React.FC<ChoiceGroupProps> = ({
                 key={opt.id}
                 className={`relative flex min-h-[56px] cursor-pointer items-center justify-between gap-3 rounded-control border-2 px-4 py-3 text-base font-bold transition-colors focus-within:outline focus-within:outline-[3px] focus-within:outline-ks-focus focus-within:outline-offset-2 ${
                   isWrong
-                    ? 'border-ks-correction-depth bg-ks-correction-soft text-ks-correction-ink'
+                    ? 'border-dashed border-ks-correction-depth bg-ks-correction-soft text-ks-correction-ink'
                     : isCorrect
-                      ? 'border-ks-primary-depth bg-ks-primary-soft text-ks-ink'
+                      ? 'ks-choice-settle border-ks-primary-depth bg-ks-primary-soft text-ks-ink'
                       : checked
                         ? 'border-ks-primary-depth bg-ks-primary-soft text-ks-ink'
                         : 'border-ks-border bg-ks-surface text-ks-ink hover:bg-ks-surface-subtle'
@@ -89,10 +89,22 @@ export const ChoiceGroup: React.FC<ChoiceGroupProps> = ({
                   />
                 )}
                 {isCorrect && (
-                  <CheckCircle2
-                    className="h-5 w-5 shrink-0 text-ks-primary-depth"
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="h-6 w-6 shrink-0 text-ks-primary-depth"
+                    fill="none"
                     aria-hidden="true"
-                  />
+                  >
+                    <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2.4" fill="#ECF6DD" />
+                    <path
+                      d="M7.5 12.5 L10.8 15.6 L16.8 9"
+                      stroke="currentColor"
+                      strokeWidth="2.6"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="ks-check-draw"
+                    />
+                  </svg>
                 )}
               </label>
             );
