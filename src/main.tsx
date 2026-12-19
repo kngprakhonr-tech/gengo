@@ -2,6 +2,7 @@ import { StrictMode, Suspense, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import App from './App';
+import { ViewErrorBoundary } from './components/ViewErrorBoundary';
 
 const DevPhoneFrame = import.meta.env.DEV
   ? lazy(() =>
@@ -18,14 +19,16 @@ const isEmbeddedRaw =
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {DevPhoneFrame && !isEmbeddedRaw ? (
-      <Suspense fallback={<App />}>
-        <DevPhoneFrame>
-          <App />
-        </DevPhoneFrame>
-      </Suspense>
-    ) : (
-      <App />
-    )}
+    <ViewErrorBoundary uiLanguage="th">
+      {DevPhoneFrame && !isEmbeddedRaw ? (
+        <Suspense fallback={<App />}>
+          <DevPhoneFrame>
+            <App />
+          </DevPhoneFrame>
+        </Suspense>
+      ) : (
+        <App />
+      )}
+    </ViewErrorBoundary>
   </StrictMode>
 );

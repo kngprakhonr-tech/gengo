@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
@@ -104,9 +104,47 @@ export const DuoCameraView: React.FC<DuoCameraViewProps> = ({
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [speechNotice, setSpeechNotice] = useState<string | null>(null);
 
+  const stageHeadingRef = useRef<HTMLDivElement | null>(null);
+  const lastHandledLaunchNonceRef = useRef<number>(0);
+
   useEffect(() => {
     setPracticedBanner(false);
   }, [signId, system]);
+
+  // Focus & scroll targeted sign stage once after a contextual launch (never auto-opens camera)
+  useEffect(() => {
+    const nonce = practiceContext.launchNonce ?? 0;
+    if (
+      !isActiveTab ||
+      practiceContext.source === 'tab' ||
+      nonce <= 0 ||
+      lastHandledLaunchNonceRef.current === nonce
+    ) {
+      return;
+    }
+    setNarrowPane('model');
+
+    let cancelled = false;
+    let raf2 = 0;
+    const raf1 = window.requestAnimationFrame(() => {
+      if (cancelled) return;
+      raf2 = window.requestAnimationFrame(() => {
+        if (cancelled) return;
+        const mainEl = document.getElementById('ks-main-content');
+        if (mainEl) {
+          mainEl.scrollTop = 0;
+        }
+        stageHeadingRef.current?.focus({ preventScroll: true });
+        lastHandledLaunchNonceRef.current = nonce;
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(raf1);
+      if (raf2) window.cancelAnimationFrame(raf2);
+    };
+  }, [isActiveTab, practiceContext.launchNonce, practiceContext.source]);
 
   // Cancel any active speech synthesis when leaving Practice tab or unmounting
   useEffect(() => {
@@ -318,7 +356,7 @@ export const DuoCameraView: React.FC<DuoCameraViewProps> = ({
                     type="button"
                     aria-pressed={activeZoom === z}
                     onClick={() => void setCameraZoom(z)}
-                    className={`ks-focus-ring min-h-[40px] rounded-[8px] px-2.5 text-xs font-bold tabular-nums ${
+                    className={`ks-focus-ring min-h-[44px] min-w-[44px] rounded-[8px] px-2.5 text-xs font-bold tabular-nums ${
                       activeZoom === z
                         ? 'bg-ks-reward text-ks-reward-ink'
                         : 'text-ks-ink-secondary'
@@ -367,10 +405,14 @@ export const DuoCameraView: React.FC<DuoCameraViewProps> = ({
   );
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 pt-4 pb-8 md600:px-6 wide840:px-8">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-3 pt-4 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md600:px-6 wide840:px-8">
       {/* Header bar */}
-      <header className="flex flex-wrap items-center justify-between gap-3 rounded-panel border-2 border-ks-border bg-ks-surface px-4 py-3">
-        <div className="flex min-w-0 items-center gap-3">
+      <header
+        ref={stageHeadingRef}
+        tabIndex={-1}
+        className="flex scroll-mt-4 flex-wrap items-center justify-between gap-3 rounded-panel border-2 border-ks-border bg-ks-surface px-4 py-3 focus:outline-none focus-visible:outline-[3px] focus-visible:outline-ks-focus focus-visible:outline-offset-2"
+      >
+        <div className="flex min-w-[min(100%,11rem)] flex-1 flex-wrap items-center gap-2.5">
           {source !== 'tab' && onReturnBack && (
             <button
               type="button"
@@ -379,10 +421,10 @@ export const DuoCameraView: React.FC<DuoCameraViewProps> = ({
                 stopCamera();
                 onReturnBack();
               }}
-              className="ks-focus-ring inline-flex min-h-[44px] items-center gap-1.5 rounded-control border-2 border-ks-border bg-ks-surface-subtle px-3 py-1.5 text-sm font-bold text-ks-ink"
+              className="ks-focus-ring inline-flex min-h-[44px] items-center gap-1.5 rounded-control border-2 border-ks-border-control/50 bg-ks-surface-subtle px-3 py-1.5 text-sm font-bold text-ks-ink"
             >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              <span>
+              <ArrowLeft className="h-[16px] w-[16px] shrink-0" aria-hidden="true" />
+              <span className="break-words">
                 {returnTarget === 'dictionary'
                   ? copy.nav.dictionary
                   : returnTarget === 'profile'
@@ -391,11 +433,11 @@ export const DuoCameraView: React.FC<DuoCameraViewProps> = ({
               </span>
             </button>
           )}
-          <div className="min-w-0">
-            <h1 className="truncate text-xl font-bold text-ks-ink">
+          <div className="min-w-[min(100%,7.5rem)] flex-1">
+            <h1 className="break-words text-xl font-bold leading-snug text-ks-ink">
               {getSignPrimaryLabel(currentSign, system)}
             </h1>
-            <p className="truncate text-xs font-semibold text-ks-ink-secondary">
+            <p className="break-words text-xs font-semibold leading-snug text-ks-ink-secondary">
               {getSignSystemLabel(system, uiLanguage)}
             </p>
           </div>
@@ -624,7 +666,7 @@ export const DuoCameraView: React.FC<DuoCameraViewProps> = ({
             value={manualInput}
             onChange={(e) => setManualInput(e.target.value)}
             placeholder={copy.practice.manualPlaceholder}
-            className="ks-focus-ring min-h-[48px] flex-1 rounded-control border-2 border-ks-border bg-white px-3.5 py-2 text-base font-medium text-ks-ink"
+            className="ks-focus-ring min-h-[48px] flex-1 rounded-control border-2 border-ks-border-control bg-white px-3.5 py-2 text-base font-medium text-ks-ink"
           />
           <ActionButton type="submit" variant="secondary" disabled={!manualInput.trim()}>
             {copy.practice.addWord}
@@ -649,12 +691,12 @@ export const DuoCameraView: React.FC<DuoCameraViewProps> = ({
             </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
             <ActionButton
               variant={isSpeaking ? 'correction' : 'primary'}
               disabled={!combinedPhrase}
               onClick={handleSpeak}
-              className="flex-1 sm:flex-none"
+              className="w-full sm:w-auto"
             >
               {isSpeaking ? (
                 <>

@@ -140,11 +140,11 @@ export const DuoProfileView: React.FC<DuoProfileViewProps> = ({
     xp === 40 && gems === 50 && completedLessons.length === 0 && claimedQuests.length === 0;
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pt-4 pb-10 md600:px-6 wide840:px-8">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-3 pt-4 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md600:px-6 wide840:px-8">
       {/* Header Row */}
-      <header className="flex flex-wrap items-center justify-between gap-3 rounded-panel border-2 border-ks-border bg-ks-surface p-4">
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-panel border-2 border-ks-border bg-ks-primary-soft">
+      <header className="flex flex-wrap items-start justify-between gap-3 rounded-panel border-2 border-ks-border bg-ks-surface p-3 md600:p-4">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
+          <div className="flex h-[56px] w-[56px] shrink-0 items-center justify-center rounded-panel border-2 border-ks-border bg-ks-primary-soft">
             <FrogSticker
               name={user.avatar}
               size={44}
@@ -153,9 +153,11 @@ export const DuoProfileView: React.FC<DuoProfileViewProps> = ({
               decorative
             />
           </div>
-          <div className="min-w-0">
-            <h1 className="truncate text-xl font-bold text-ks-ink">{displayName}</h1>
-            <p className="text-xs font-semibold text-ks-ink-secondary">
+          <div className="min-w-[min(100%,10rem)] flex-1">
+            <h1 className="break-words [overflow-wrap:anywhere] text-xl font-bold leading-snug text-ks-ink">
+              {displayName}
+            </h1>
+            <p className="break-words [overflow-wrap:anywhere] text-xs font-semibold text-ks-ink-secondary">
               {user.isGuest
                 ? uiLanguage === 'en'
                   ? 'Local device learner'
@@ -165,16 +167,17 @@ export const DuoProfileView: React.FC<DuoProfileViewProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <ActionButton
             variant="secondary"
+            className="max-w-full min-h-[48px] text-center whitespace-normal break-words"
             onClick={() => {
               playTap();
               onOpenAuth();
             }}
           >
-            <UserIcon className="h-4 w-4" aria-hidden="true" />
-            <span>
+            <UserIcon className="h-[16px] w-[16px] shrink-0" aria-hidden="true" />
+            <span className="min-w-0 break-words">
               {authConfigured && user.isGuest
                 ? copy.profile.signInAction
                 : copy.profile.localProfileAction}
@@ -188,10 +191,10 @@ export const DuoProfileView: React.FC<DuoProfileViewProps> = ({
               onOpenSettings();
             }}
             aria-label={copy.profile.settingsBtn}
-            className="ks-focus-ring inline-flex min-h-[52px] items-center gap-1.5 rounded-control border-2 border-ks-border bg-white px-3.5 text-sm font-bold text-ks-ink hover:bg-ks-surface-subtle"
+            className="ks-focus-ring inline-flex min-h-[48px] max-w-full items-center justify-center gap-1.5 rounded-control border-2 border-ks-border-control/60 bg-white px-3.5 py-2 text-sm font-bold text-ks-ink hover:bg-ks-surface-subtle whitespace-normal break-words"
           >
-            <Settings className="h-4 w-4" aria-hidden="true" />
-            <span>{copy.profile.settingsBtn}</span>
+            <Settings className="h-[16px] w-[16px] shrink-0" aria-hidden="true" />
+            <span className="min-w-0 break-words">{copy.profile.settingsBtn}</span>
           </button>
         </div>
       </header>
@@ -239,8 +242,10 @@ export const DuoProfileView: React.FC<DuoProfileViewProps> = ({
             aria-label={copy.profile.dailySectionTitle}
             className="rounded-panel border-2 border-ks-border bg-ks-surface p-4"
           >
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-base font-bold text-ks-ink">{copy.profile.dailyGoalTitle}</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="min-w-0 break-words text-base font-bold text-ks-ink">
+                {copy.profile.dailyGoalTitle}
+              </h2>
               <span className="text-sm font-bold text-ks-ink tabular-nums">
                 {copy.learn.goalLabel(doneMinutes, dailyGoalMinutes)}
               </span>
@@ -264,9 +269,11 @@ export const DuoProfileView: React.FC<DuoProfileViewProps> = ({
           {/* Quick Links */}
           <section
             aria-label={copy.profile.quickLinksTitle}
-            className="space-y-2 rounded-panel border-2 border-ks-border bg-ks-surface p-4"
+            className="space-y-2 rounded-panel border-2 border-ks-border bg-ks-surface p-3 md600:p-4"
           >
-            <h2 className="text-base font-bold text-ks-ink">{copy.profile.quickLinksTitle}</h2>
+            <h2 className="break-words text-base font-bold text-ks-ink">
+              {copy.profile.quickLinksTitle}
+            </h2>
             <div className="grid grid-cols-1 gap-2">
               <button
                 type="button"
@@ -274,15 +281,20 @@ export const DuoProfileView: React.FC<DuoProfileViewProps> = ({
                   playTap();
                   onJumpToSaved();
                 }}
-                className="ks-focus-ring flex min-h-[48px] items-center justify-between rounded-control border border-ks-border bg-ks-surface-subtle px-3.5 py-2 text-left text-sm font-bold text-ks-ink hover:bg-ks-primary-soft"
+                className="ks-focus-ring flex min-h-[48px] w-full min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-control border-2 border-ks-border-control/45 bg-ks-surface-subtle px-3 py-2.5 text-left text-sm font-bold text-ks-ink hover:bg-ks-primary-soft"
               >
-                <span className="flex items-center gap-2">
-                  <Bookmark className="h-4 w-4 text-ks-primary-depth" aria-hidden="true" />
-                  <span>{uiLanguage === 'en' ? 'Saved signs' : 'คำศัพท์ที่บันทึกไว้'}</span>
+                <span className="flex min-w-0 flex-1 items-start gap-2">
+                  <Bookmark
+                    className="mt-0.5 h-[18px] w-[18px] shrink-0 text-ks-primary-depth"
+                    aria-hidden="true"
+                  />
+                  <span className="min-w-0 break-words [overflow-wrap:anywhere] leading-snug">
+                    {uiLanguage === 'en' ? 'Saved signs' : 'คำศัพท์ที่บันทึกไว้'}
+                  </span>
                 </span>
-                <span className="flex items-center gap-1 tabular-nums">
+                <span className="ml-auto flex shrink-0 items-center gap-1 tabular-nums">
                   {savedCount}
-                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                  <ChevronRight className="h-[16px] w-[16px] shrink-0" aria-hidden="true" />
                 </span>
               </button>
 
@@ -292,15 +304,20 @@ export const DuoProfileView: React.FC<DuoProfileViewProps> = ({
                   playTap();
                   onJumpToReview();
                 }}
-                className="ks-focus-ring flex min-h-[48px] items-center justify-between rounded-control border border-ks-border bg-ks-surface-subtle px-3.5 py-2 text-left text-sm font-bold text-ks-ink hover:bg-ks-primary-soft"
+                className="ks-focus-ring flex min-h-[48px] w-full min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-control border-2 border-ks-border-control/45 bg-ks-surface-subtle px-3 py-2.5 text-left text-sm font-bold text-ks-ink hover:bg-ks-primary-soft"
               >
-                <span className="flex items-center gap-2">
-                  <Flower2 className="h-4 w-4 text-ks-correction-ink" aria-hidden="true" />
-                  <span>{uiLanguage === 'en' ? 'Due review queue' : 'คำที่ถึงกำหนดทบทวน'}</span>
+                <span className="flex min-w-0 flex-1 items-start gap-2">
+                  <Flower2
+                    className="mt-0.5 h-[18px] w-[18px] shrink-0 text-ks-correction-ink"
+                    aria-hidden="true"
+                  />
+                  <span className="min-w-0 break-words [overflow-wrap:anywhere] leading-snug">
+                    {uiLanguage === 'en' ? 'Due review queue' : 'คำที่ถึงกำหนดทบทวน'}
+                  </span>
                 </span>
-                <span className="flex items-center gap-1 tabular-nums">
+                <span className="ml-auto flex shrink-0 items-center gap-1 tabular-nums">
                   {dueCount}
-                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                  <ChevronRight className="h-[16px] w-[16px] shrink-0" aria-hidden="true" />
                 </span>
               </button>
 
@@ -310,15 +327,20 @@ export const DuoProfileView: React.FC<DuoProfileViewProps> = ({
                   playTap();
                   onJumpToLessons();
                 }}
-                className="ks-focus-ring flex min-h-[48px] items-center justify-between rounded-control border border-ks-border bg-ks-surface-subtle px-3.5 py-2 text-left text-sm font-bold text-ks-ink hover:bg-ks-primary-soft"
+                className="ks-focus-ring flex min-h-[48px] w-full min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-control border-2 border-ks-border-control/45 bg-ks-surface-subtle px-3 py-2.5 text-left text-sm font-bold text-ks-ink hover:bg-ks-primary-soft"
               >
-                <span className="flex items-center gap-2">
-                  <GraduationCap className="h-4 w-4 text-ks-ink" aria-hidden="true" />
-                  <span>{uiLanguage === 'en' ? 'Completed lessons' : 'บทเรียนที่ผ่านแล้ว'}</span>
+                <span className="flex min-w-0 flex-1 items-start gap-2">
+                  <GraduationCap
+                    className="mt-0.5 h-[18px] w-[18px] shrink-0 text-ks-ink"
+                    aria-hidden="true"
+                  />
+                  <span className="min-w-0 break-words [overflow-wrap:anywhere] leading-snug">
+                    {uiLanguage === 'en' ? 'Completed lessons' : 'บทเรียนที่ผ่านแล้ว'}
+                  </span>
                 </span>
-                <span className="flex items-center gap-1 tabular-nums">
+                <span className="ml-auto flex shrink-0 items-center gap-1 tabular-nums">
                   {completedLessons.length}/{TOTAL_LESSONS_COUNT}
-                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                  <ChevronRight className="h-[16px] w-[16px] shrink-0" aria-hidden="true" />
                 </span>
               </button>
             </div>
@@ -327,41 +349,41 @@ export const DuoProfileView: React.FC<DuoProfileViewProps> = ({
           {/* Honest Stats Card */}
           <section
             aria-label={uiLanguage === 'en' ? 'Study records' : 'สถิติการฝึก'}
-            className="space-y-3 rounded-panel border-2 border-ks-border bg-ks-surface p-4"
+            className="space-y-3 rounded-panel border-2 border-ks-border bg-ks-surface p-3 md600:p-4"
           >
-            <div className="grid grid-cols-2 gap-2.5">
-              <div className="rounded-control border border-ks-border bg-ks-canvas p-3">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-ks-ink-secondary">
-                  <Flame className="h-4 w-4 text-[#C2410C]" aria-hidden="true" />
-                  <span>{copy.profile.verifiedStreakLabel}</span>
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-2.5">
+              <div className="min-w-0 rounded-control border border-ks-border bg-ks-canvas p-3">
+                <div className="flex items-start gap-1.5 text-xs font-bold text-ks-ink-secondary">
+                  <Flame className="mt-0.5 h-[16px] w-[16px] shrink-0 text-[#C2410C]" aria-hidden="true" />
+                  <span className="min-w-0 break-words leading-snug">{copy.profile.verifiedStreakLabel}</span>
                 </div>
                 <div className="mt-1 text-2xl font-bold text-ks-ink tabular-nums">
                   {streaks.current}
                 </div>
               </div>
 
-              <div className="rounded-control border border-ks-border bg-ks-canvas p-3">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-ks-ink-secondary">
-                  <Trophy className="h-4 w-4 text-ks-reward-ink" aria-hidden="true" />
-                  <span>{copy.profile.bestStreakLabel}</span>
+              <div className="min-w-0 rounded-control border border-ks-border bg-ks-canvas p-3">
+                <div className="flex items-start gap-1.5 text-xs font-bold text-ks-ink-secondary">
+                  <Trophy className="mt-0.5 h-[16px] w-[16px] shrink-0 text-ks-reward-ink" aria-hidden="true" />
+                  <span className="min-w-0 break-words leading-snug">{copy.profile.bestStreakLabel}</span>
                 </div>
                 <div className="mt-1 text-2xl font-bold text-ks-ink tabular-nums">
                   {bestStreak}
                 </div>
               </div>
 
-              <div className="rounded-control border border-ks-border bg-ks-canvas p-3">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-ks-ink-secondary">
-                  <Zap className="h-4 w-4 text-ks-primary-depth" aria-hidden="true" />
-                  <span>XP</span>
+              <div className="min-w-0 rounded-control border border-ks-border bg-ks-canvas p-3">
+                <div className="flex items-start gap-1.5 text-xs font-bold text-ks-ink-secondary">
+                  <Zap className="mt-0.5 h-[16px] w-[16px] shrink-0 text-ks-primary-depth" aria-hidden="true" />
+                  <span className="min-w-0 break-words leading-snug">XP</span>
                 </div>
                 <div className="mt-1 text-xl font-bold text-ks-ink tabular-nums">{xp}</div>
               </div>
 
-              <div className="rounded-control border border-ks-border bg-ks-canvas p-3">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-ks-ink-secondary">
-                  <Gem className="h-4 w-4 text-ks-correction-ink" aria-hidden="true" />
-                  <span>{uiLanguage === 'en' ? 'Gems' : 'อัญมณี'}</span>
+              <div className="min-w-0 rounded-control border border-ks-border bg-ks-canvas p-3">
+                <div className="flex items-start gap-1.5 text-xs font-bold text-ks-ink-secondary">
+                  <Gem className="mt-0.5 h-[16px] w-[16px] shrink-0 text-ks-correction-ink" aria-hidden="true" />
+                  <span className="min-w-0 break-words leading-snug">{uiLanguage === 'en' ? 'Gems' : 'อัญมณี'}</span>
                 </div>
                 <div className="mt-1 text-xl font-bold text-ks-ink tabular-nums">{gems}</div>
               </div>
@@ -396,8 +418,8 @@ export const DuoProfileView: React.FC<DuoProfileViewProps> = ({
                     key={m.id}
                     className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-ks-border bg-ks-canvas px-3.5 py-2.5"
                   >
-                    <div className="min-w-0 flex-1">
-                      <div className="text-sm font-bold text-ks-ink">{m.title}</div>
+                    <div className="min-w-0 flex-1 break-words">
+                      <div className="text-sm font-bold leading-snug text-ks-ink">{m.title}</div>
                       <div className="text-xs font-medium text-ks-ink-secondary tabular-nums">
                         {m.rewardLabel}
                       </div>

@@ -102,6 +102,9 @@ export interface UiCopy {
   dictionary: {
     searchPlaceholder: string;
     searchLabel: string;
+    clearSearch: string;
+    scrollCategoriesLeft: string;
+    scrollCategoriesRight: string;
     spellerToggle: string;
     spellerPlaceholder: string;
     spellerDisclaimer: string;
@@ -111,10 +114,21 @@ export interface UiCopy {
     scopeRecent: string;
     videoOnlyOn: (count: number) => string;
     videoOnlyAll: (total: number) => string;
+    videoFilterOn: (withClip: number, scopeTotal: number) => string;
+    videoFilterAll: (scopeTotal: number) => string;
+    hiddenExactVideoNotice: (word: string) => string;
+    hiddenManyVideoNotice: (count: number, scopeLabel?: string) => string;
+    includeTextOnlyKeepQuery: string;
+    hiddenByCategoryNotice: (count: number) => string;
+    showAllCategoriesKeepQuery: string;
+    showAllCategoriesIncludeText: string;
+    noClipBadge: string;
     noSystemVideo: string;
     emptyMatches: string;
+    emptyMatchesQuery: (query: string) => string;
     emptySaved: string;
     emptyRecent: string;
+    browseAllSigns: string;
     clearFilters: string;
     compareSystems: string;
     saveWord: string;
@@ -245,6 +259,9 @@ const TH_COPY: UiCopy = {
   dictionary: {
     searchPlaceholder: 'ค้นหาคำไทย อังกฤษ หรือคำอ่าน…',
     searchLabel: 'ค้นหาคำศัพท์ภาษามือ',
+    clearSearch: 'ล้างคำค้นหา',
+    scrollCategoriesLeft: 'เลื่อนหมวดหมู่ไปทางซ้าย',
+    scrollCategoriesRight: 'เลื่อนหมวดหมู่ไปทางขวา',
     spellerToggle: 'เตรียมสะกดนิ้ว',
     spellerPlaceholder: 'พิมพ์ชื่อเพื่อดูตัวอักษรทีละตัว เช่น มินท์ หรือ KERO…',
     spellerDisclaimer: 'แสดงลำดับตัวอักษรเพื่อวางแผนสะกดนิ้ว แผนผังรูปนิ้วยังรอการตรวจทานจากผู้ใช้ภาษามือไทย',
@@ -254,10 +271,24 @@ const TH_COPY: UiCopy = {
     scopeRecent: 'ฝึกเมื่อเร็วๆ นี้',
     videoOnlyOn: (count) => `เฉพาะที่มีคลิป (${count})`,
     videoOnlyAll: (total) => `ดูทั้งหมด (${total})`,
+    videoFilterOn: (withClip, scopeTotal) => `เฉพาะที่มีคลิป (${withClip}/${scopeTotal})`,
+    videoFilterAll: (scopeTotal) => `รวมคำอธิบายทั้งหมด (${scopeTotal})`,
+    hiddenExactVideoNotice: (word) => `พบคำว่า ${word} ในรายการที่ยังไม่มีคลิป`,
+    hiddenManyVideoNotice: (count, scopeLabel) =>
+      scopeLabel
+        ? `พบ ${count} คำใน${scopeLabel}ที่ยังไม่มีคลิป`
+        : `พบ ${count} คำในรายการที่ยังไม่มีคลิป`,
+    includeTextOnlyKeepQuery: 'แสดงรายการที่ยังไม่มีคลิปด้วย',
+    hiddenByCategoryNotice: (count) => `พบ ${count} คำในหมวดหมู่อื่น`,
+    showAllCategoriesKeepQuery: 'ดูในทุกหมวดหมู่',
+    showAllCategoriesIncludeText: 'ดูในทุกหมวดหมู่ (รวมคำที่ยังไม่มีคลิป)',
+    noClipBadge: 'ยังไม่มีคลิป · คำอธิบายท่า',
     noSystemVideo: 'ชุดนี้ยังไม่มีคลิป ใช้คำอธิบายท่าแทน',
     emptyMatches: 'ไม่พบคำที่ตรงกับตัวกรองนี้',
-    emptySaved: 'ยังไม่มีคำที่บันทึกไว้ แตะบันทึกจากหน้ารายละเอียดคำได้ทันที',
+    emptyMatchesQuery: (query) => `ไม่พบคำที่ตรงกับ “${query}”`,
+    emptySaved: 'ยังไม่มีคำที่บันทึกไว้ แตะปุ่มบันทึก (ไอคอนคั่นหน้า) ในหน้ารายละเอียดคำเพื่อเก็บไว้ทบทวน',
     emptyRecent: 'ยังไม่มีประวัติฝึกเมื่อเร็วๆ นี้',
+    browseAllSigns: 'ดูคำศัพท์ทั้งหมด',
     clearFilters: 'ล้างตัวกรอง',
     compareSystems: 'เทียบระบบภาษามือ',
     saveWord: 'บันทึกคำนี้',
@@ -388,6 +419,9 @@ const EN_COPY: UiCopy = {
   dictionary: {
     searchPlaceholder: 'Search Thai, English, or phonetics…',
     searchLabel: 'Search sign dictionary',
+    clearSearch: 'Clear search',
+    scrollCategoriesLeft: 'Scroll categories left',
+    scrollCategoriesRight: 'Scroll categories right',
     spellerToggle: 'Prepare to fingerspell',
     spellerPlaceholder: 'Type a name to break into letters, e.g. Mint or KERO…',
     spellerDisclaimer: 'Shows character sequence only. Handshape diagrams await Thai Deaf signer review.',
@@ -397,10 +431,24 @@ const EN_COPY: UiCopy = {
     scopeRecent: 'Recent',
     videoOnlyOn: (count) => `With clips (${count})`,
     videoOnlyAll: (total) => `Show all (${total})`,
+    videoFilterOn: (withClip, scopeTotal) => `Clips only (${withClip}/${scopeTotal})`,
+    videoFilterAll: (scopeTotal) => `All formats (${scopeTotal})`,
+    hiddenExactVideoNotice: (word) => `Found "${word}" in text-only entries (no clip yet)`,
+    hiddenManyVideoNotice: (count, scopeLabel) =>
+      scopeLabel
+        ? `Found ${count} text-only match(es) in ${scopeLabel}`
+        : `Found ${count} match(es) in text-only entries (no clip yet)`,
+    includeTextOnlyKeepQuery: 'Show text-only results too',
+    hiddenByCategoryNotice: (count) => `Found ${count} match(es) in other categories`,
+    showAllCategoriesKeepQuery: 'Search all categories',
+    showAllCategoriesIncludeText: 'Search all categories (including text-only)',
+    noClipBadge: 'No clip yet · Text guide',
     noSystemVideo: 'No clips in this collection yet. Written guides are available.',
     emptyMatches: 'No signs match these filters',
-    emptySaved: 'No saved signs yet. Save any sign from its detail view.',
+    emptyMatchesQuery: (query) => `No signs match “${query}”`,
+    emptySaved: 'No saved signs yet. Tap the Save bookmark button on any sign detail to keep it here.',
     emptyRecent: 'No recently practiced signs yet',
+    browseAllSigns: 'Browse all signs',
     clearFilters: 'Clear filters',
     compareSystems: 'Compare systems',
     saveWord: 'Save sign',

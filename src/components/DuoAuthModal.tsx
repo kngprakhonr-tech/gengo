@@ -3,7 +3,6 @@ import { Lock, Mail, User } from 'lucide-react';
 import {
   isBackendAuthConfigured,
   loginOrRegister,
-  saveLocalProfile,
   UserProfile,
 } from '../services/api';
 import { UiLanguage } from '../types/sign';
@@ -47,14 +46,21 @@ export const DuoAuthModal: React.FC<DuoAuthModalProps> = ({
   const handleLocalSave = (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!name.trim()) {
+    const trimmed = name.trim();
+    if (!trimmed) {
       setError(isEn ? 'Please enter a display name.' : 'กรุณากรอกชื่อเล่นก่อนบันทึก');
       nameRef.current?.focus();
       return;
     }
-    const res = saveLocalProfile({ name: name.trim(), avatar, existing: currentUser });
+    const nextUser: UserProfile = {
+      id: currentUser.id || 'guest',
+      name: trimmed,
+      email: currentUser.isGuest ? '' : currentUser.email,
+      avatar,
+      isGuest: currentUser.isGuest,
+    };
     playWin();
-    onSuccess(res.user);
+    onSuccess(nextUser);
     onClose();
   };
 
@@ -146,7 +152,7 @@ export const DuoAuthModal: React.FC<DuoAuthModalProps> = ({
                 if (error) setError(null);
               }}
               placeholder={isEn ? 'e.g. Mint…' : 'เช่น มินท์ หรือ น้องกบ…'}
-              className="ks-focus-ring min-h-[48px] w-full rounded-control border-2 border-ks-border bg-white px-3.5 py-2 text-base font-medium text-ks-ink"
+              className="ks-focus-ring min-h-[48px] w-full rounded-control border-2 border-ks-border-control bg-white px-3.5 py-2 text-base font-medium text-ks-ink"
             />
           </div>
 

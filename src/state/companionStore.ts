@@ -1,6 +1,16 @@
 import { SignSystem } from '../types/sign';
 import { addLocalDays, computeVerifiedStreaks, diffLocalDays, parseLocalDayKey, toLocalDayKey } from '../utils/calendar';
 import { makeSignKey } from '../utils/searchSigns';
+import {
+  isFutureSchemaRecord,
+  isPlainObject,
+  safeReadRaw,
+  safeRemoveRaw,
+  safeWriteRaw,
+  StorageReadSnapshot,
+  StorageReadStatus,
+  StorageWriteStatus,
+} from '../utils/storageSafety';
 
 export type WardrobeSlot = 'headwear' | 'scarf' | 'pin' | 'background';
 
@@ -355,32 +365,93 @@ export function sanitizeCompanionState(raw: unknown): CompanionState {
   };
 }
 
+export function loadCompanionSnapshot(
+  userId: string
+): StorageReadSnapshot<CompanionState> & { ownerUserId: string } {
+  const ownerUserId = userId.trim() || 'guest';
+  const key = companionStorageKey(ownerUserId);
+  const res = safeReadRaw(key);
+
+  if (res.status === 'denied') {
+    return {
+      ownerUserId,
+      value: createDefaultCompanionState(),
+      status: 'denied',
+      key,
+      rawFingerprint: null,
+      errorMessage: res.errorMessage,
+    };
+  }
+  if (res.status === 'missing' || res.raw === null) {
+    return {
+      ownerUserId,
+      value: createDefaultCompanionState(),
+      status: 'missing',
+      key,
+      rawFingerprint: null,
+    };
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(res.raw);
+    if (!isPlainObject(parsed)) {
+      return {
+        ownerUserId,
+        value: createDefaultCompanionState(),
+        status: 'malformed',
+        key,
+        rawFingerprint: res.raw,
+        errorMessage: 'Companion record is not an object',
+      };
+    }
+    if (isFutureSchemaRecord(parsed, 1)) {
+      return {
+        ownerUserId,
+        value: createDefaultCompanionState(),
+        status: 'future-schema',
+        key,
+        rawFingerprint: res.raw,
+        errorMessage: 'Companion schema version is newer than supported',
+      };
+    }
+    return {
+      ownerUserId,
+      value: sanitizeCompanionState(parsed),
+      status: 'ok',
+      key,
+      rawFingerprint: res.raw,
+    };
+  } catch (err) {
+    return {
+      ownerUserId,
+      value: createDefaultCompanionState(),
+      status: 'malformed',
+      key,
+      rawFingerprint: res.raw,
+      errorMessage: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
 export function loadCompanionState(userId: string): {
   state: CompanionState;
   storageError: boolean;
+  status: StorageReadStatus;
 } {
-  try {
-    const raw = localStorage.getItem(companionStorageKey(userId));
-    if (!raw) {
-      return { state: createDefaultCompanionState(), storageError: false };
-    }
-    const parsed = JSON.parse(raw) as unknown;
-    return { state: sanitizeCompanionState(parsed), storageError: false };
-  } catch {
-    return { state: createDefaultCompanionState(), storageError: true };
-  }
+  const snap = loadCompanionSnapshot(userId);
+  return {
+    state: snap.value,
+    storageError: snap.status !== 'ok' && snap.status !== 'missing',
+    status: snap.status,
+  };
 }
 
 export function saveCompanionState(
   userId: string,
   state: CompanionState
-): { ok: boolean } {
-  try {
-    localStorage.setItem(companionStorageKey(userId), JSON.stringify(state));
-    return { ok: true };
-  } catch {
-    return { ok: false };
-  }
+): { ok: boolean; status: StorageWriteStatus } {
+  const res = safeWriteRaw(companionStorageKey(userId), JSON.stringify(state));
+  return { ok: res.ok, status: res.status };
 }
 
 export function toggleSavedSign(
@@ -692,11 +763,8 @@ export function clearOwnedStorage(scopes: ResetScopes, userId: string): string[]
   if (scopes.onboarding) targets.push(OWNED_STORAGE_KEYS.onboarding);
 
   for (const key of targets) {
-    try {
-      localStorage.removeItem(key);
+    if (safeRemoveRaw(key)) {
       removed.push(key);
-    } catch {
-      // ignore storage errors
     }
   }
   return removed;

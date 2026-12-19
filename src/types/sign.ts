@@ -10,12 +10,24 @@ export type PracticeSource = 'tab' | 'lesson' | 'dictionary' | 'profile';
 
 export type ReturnTarget = 'learn' | 'dictionary' | 'profile';
 
+export interface LessonReturnContext {
+  kind: 'lesson' | 'scenario';
+  lessonId?: string;
+  levelNum?: number;
+  scenarioId?: string;
+  signId: string;
+  stepIdx: number;
+  slowMode: boolean;
+}
+
 export interface PracticeLaunchContext {
   system: SignSystem;
   signId: string;
   source: PracticeSource;
   speed: PlaybackSpeed;
   returnTarget: ReturnTarget;
+  launchNonce?: number;
+  lessonReturn?: LessonReturnContext;
 }
 
 export type ScreenId =

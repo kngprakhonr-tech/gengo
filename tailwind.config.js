@@ -15,6 +15,7 @@ export default {
           'surface-subtle': 'var(--ks-surface-subtle)',
           border: 'var(--ks-border)',
           'border-strong': 'var(--ks-border-strong)',
+          'border-control': 'var(--ks-border-control)',
           ink: 'var(--ks-ink)',
           'ink-secondary': 'var(--ks-ink-secondary)',
           'ink-muted': 'var(--ks-ink-muted)',

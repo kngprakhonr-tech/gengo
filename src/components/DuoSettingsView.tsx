@@ -284,7 +284,7 @@ export const DuoSettingsView: React.FC<DuoSettingsViewProps> = ({
                     if (profileFeedback) setProfileFeedback(null);
                   }}
                   placeholder={isEn ? 'Your nickname…' : 'ชื่อเล่นของคุณ…'}
-                  className="ks-focus-ring min-h-[48px] w-full rounded-control border-2 border-ks-border bg-white px-3.5 py-2 text-base font-medium text-ks-ink"
+                  className="ks-focus-ring min-h-[48px] w-full rounded-control border-2 border-ks-border-control bg-white px-3.5 py-2 text-base font-medium text-ks-ink"
                 />
               </div>
             </div>

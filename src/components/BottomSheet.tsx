@@ -119,10 +119,10 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
         onClick={(e) => e.stopPropagation()}
         className={`ks-sheet-enter flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-sheet border-2 border-ks-border bg-ks-surface shadow-2xl md600:rounded-sheet ${maxWidthClass}`}
       >
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b-2 border-ks-border px-5 py-3.5">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b-2 border-ks-border px-4 py-3">
           <h2
             id={titleId}
-            className="min-w-0 flex-1 text-lg font-bold leading-7 text-ks-ink"
+            className="min-w-0 flex-1 break-words text-lg font-bold leading-snug text-ks-ink"
           >
             {title}
           </h2>
@@ -131,13 +131,13 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
             type="button"
             onClick={onClose}
             aria-label={closeLabel}
-            className="ks-focus-ring flex h-12 w-12 shrink-0 items-center justify-center rounded-control border border-ks-border bg-ks-surface-subtle text-ks-ink transition-colors hover:bg-ks-border"
+            className="ks-focus-ring flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-control border border-ks-border-control/50 bg-ks-surface-subtle text-ks-ink transition-colors hover:bg-ks-border"
           >
-            <X className="h-5 w-5" aria-hidden="true" />
+            <X className="h-[20px] w-[20px]" aria-hidden="true" />
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-4 pb-[calc(1.75rem+env(safe-area-inset-bottom,0px))] [scroll-padding-bottom:32px]">
           {children}
         </div>
       </div>

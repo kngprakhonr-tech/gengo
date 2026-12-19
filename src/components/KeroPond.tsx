@@ -342,12 +342,14 @@ export const KeroPond: React.FC<KeroPondProps> = ({
   return (
     <section
       aria-label={copy.profile.pondTitle}
-      className="space-y-4 rounded-panel border-2 border-ks-border bg-ks-surface p-4 md600:p-5"
+      className="space-y-4 rounded-panel border-2 border-ks-border bg-ks-surface p-3 md600:p-5"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="text-lg font-bold text-ks-ink">{copy.profile.pondTitle}</h2>
-          <p className="text-xs font-medium text-ks-ink-secondary">
+      <div className="flex flex-wrap items-start justify-between gap-2.5">
+        <div className="min-w-0 flex-1">
+          <h2 className="break-words text-lg font-bold leading-snug text-ks-ink">
+            {copy.profile.pondTitle}
+          </h2>
+          <p className="break-words text-xs font-medium text-ks-ink-secondary">
             {uiLanguage === 'en'
               ? `${companion.blossoms.length} blossom(s) · ${companion.saved.length} saved seed(s)`
               : `ดอกบัวที่บานแล้ว ${companion.blossoms.length} ดอก · เมล็ดคำที่บันทึก ${companion.saved.length} คำ`}
@@ -360,10 +362,10 @@ export const KeroPond: React.FC<KeroPondProps> = ({
             playTap();
             onOpenWardrobe();
           }}
-          className="ks-focus-ring inline-flex min-h-[48px] items-center gap-1.5 rounded-control border-2 border-ks-reward-depth bg-ks-reward-soft px-3.5 py-2 text-sm font-bold text-ks-reward-ink hover:bg-ks-reward"
+          className="ks-focus-ring inline-flex min-h-[48px] max-w-full items-center gap-1.5 rounded-control border-2 border-ks-reward-depth bg-ks-reward-soft px-3 py-2 text-left text-sm font-bold text-ks-reward-ink hover:bg-ks-reward whitespace-normal break-words"
         >
-          <Sparkles className="h-4 w-4" aria-hidden="true" />
-          <span>{copy.profile.wardrobeBtn}</span>
+          <Sparkles className="h-[16px] w-[16px] shrink-0" aria-hidden="true" />
+          <span className="min-w-0 break-words leading-snug">{copy.profile.wardrobeBtn}</span>
         </button>
       </div>
 
@@ -761,10 +763,10 @@ export const KeroPond: React.FC<KeroPondProps> = ({
             <button
               type="button"
               onClick={() => onOpenSign(firstSavedInfo.entry.id, firstSavedInfo.system)}
-              className="ks-focus-ring inline-flex min-h-[48px] items-center gap-2 rounded-lg px-1 text-left text-sm font-bold text-ks-ink hover:underline"
+              className="ks-focus-ring inline-flex min-h-[48px] min-w-0 max-w-full flex-1 items-center gap-2 rounded-lg px-1 text-left text-sm font-bold text-ks-ink hover:underline"
             >
-              <Bookmark className="h-4 w-4 text-ks-primary-depth" aria-hidden="true" />
-              <span>
+              <Bookmark className="h-[16px] w-[16px] shrink-0 text-ks-primary-depth" aria-hidden="true" />
+              <span className="min-w-0 break-words leading-snug">
                 {uiLanguage === 'en'
                   ? `Pond seed: ${getSignPrimaryLabel(firstSavedInfo.entry, firstSavedInfo.system)}`
                   : `เมล็ดริมสระ: ${getSignPrimaryLabel(firstSavedInfo.entry, firstSavedInfo.system)}`}
@@ -777,9 +779,9 @@ export const KeroPond: React.FC<KeroPondProps> = ({
                 playTap();
                 onRemoveSavedSign(firstSavedInfo.system, firstSavedInfo.entry.id);
               }}
-              className="ks-focus-ring inline-flex min-h-[48px] items-center gap-1 rounded-control px-2.5 text-xs font-bold text-ks-ink-secondary hover:bg-ks-border"
+              className="ks-focus-ring inline-flex min-h-[48px] max-w-full items-center gap-1 rounded-control px-2.5 text-xs font-bold text-ks-ink-secondary hover:bg-ks-border"
             >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <Trash2 className="h-[14px] w-[14px] shrink-0" aria-hidden="true" />
               <span>{uiLanguage === 'en' ? 'Remove' : 'เอาออก'}</span>
             </button>
           </div>

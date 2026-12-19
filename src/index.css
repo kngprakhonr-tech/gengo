@@ -9,6 +9,7 @@
   --ks-surface-subtle: #eef5e4;
   --ks-border: #dce6ce;
   --ks-border-strong: #c3d4ac;
+  --ks-border-control: #6e7f5e;
 
   --ks-ink: #2c3424;
   --ks-ink-secondary: #48563c;
@@ -107,8 +108,25 @@ textarea:focus-visible {
   box-shadow: 0 0 0 2px var(--ks-surface);
 }
 
+.ks-search-input-bare:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Proportional in-app A+ preference (preserves browser zoom & user root font size) */
+:root[data-large-text='true'] {
+  font-size: 112.5%;
+}
+
+/* Suppress duplicate browser-native search clear icon */
+input[type='search']::-webkit-search-cancel-button,
+input[type='search']::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
 }
 
 /* Tactile Buttons (accessible ink contrast >= 6.35:1 on primary green) */

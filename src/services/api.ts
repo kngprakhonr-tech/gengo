@@ -1,6 +1,14 @@
 import { FrogStickerName } from '../components/FrogSticker';
 import { SIGN_ENTRIES } from '../data/signData';
 import { SignEntry, SignSystem } from '../types/sign';
+import {
+  isFutureSchemaRecord,
+  isPlainObject,
+  safeReadRaw,
+  safeWriteRaw,
+  StorageReadSnapshot,
+  StorageWriteResult,
+} from '../utils/storageSafety';
 
 export interface UserProfile {
   id: string;
@@ -70,40 +78,95 @@ export function isBackendAuthConfigured(): boolean {
   return Boolean(API_BASE_URL);
 }
 
-export function loadUser(): UserProfile {
+export function loadUserSnapshot(): StorageReadSnapshot<UserProfile> {
+  const res = safeReadRaw(USER_KEY);
+  if (res.status === 'denied') {
+    return {
+      value: { ...DEFAULT_USER },
+      status: 'denied',
+      key: USER_KEY,
+      rawFingerprint: null,
+      errorMessage: res.errorMessage,
+    };
+  }
+  if (res.status === 'missing' || res.raw === null) {
+    return {
+      value: { ...DEFAULT_USER },
+      status: 'missing',
+      key: USER_KEY,
+      rawFingerprint: null,
+    };
+  }
   try {
-    const raw = localStorage.getItem(USER_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<UserProfile>;
+    const parsed: unknown = JSON.parse(res.raw);
+    if (!isPlainObject(parsed)) {
       return {
-        id: typeof parsed.id === 'string' && parsed.id.trim() ? parsed.id : 'guest',
+        value: { ...DEFAULT_USER },
+        status: 'malformed',
+        key: USER_KEY,
+        rawFingerprint: res.raw,
+        errorMessage: 'User profile record is not an object',
+      };
+    }
+    if (isFutureSchemaRecord(parsed, 1)) {
+      return {
+        value: { ...DEFAULT_USER },
+        status: 'future-schema',
+        key: USER_KEY,
+        rawFingerprint: res.raw,
+        errorMessage: 'User profile schema version is newer than supported',
+      };
+    }
+    return {
+      value: {
+        id:
+          typeof parsed.id === 'string' && parsed.id.trim()
+            ? parsed.id.trim()
+            : 'guest',
         name:
           typeof parsed.name === 'string' && parsed.name.trim()
             ? parsed.name.trim()
             : DEFAULT_USER.name,
         email: typeof parsed.email === 'string' ? parsed.email : '',
-        avatar: parsed.avatar || 'peace',
-        isGuest: parsed.isGuest ?? true,
-      };
-    }
-  } catch {
+        avatar:
+          typeof parsed.avatar === 'string' && parsed.avatar.trim()
+            ? (parsed.avatar as FrogStickerName)
+            : DEFAULT_USER.avatar,
+        isGuest: typeof parsed.isGuest === 'boolean' ? parsed.isGuest : true,
+      },
+      status: 'ok',
+      key: USER_KEY,
+      rawFingerprint: res.raw,
+    };
+  } catch (err) {
+    return {
+      value: { ...DEFAULT_USER },
+      status: 'malformed',
+      key: USER_KEY,
+      rawFingerprint: res.raw,
+      errorMessage: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
+export function loadUser(): UserProfile {
+  return loadUserSnapshot().value;
+}
+
+export function saveUserWithStatus(user: UserProfile): StorageWriteResult {
+  const result = safeWriteRaw(USER_KEY, JSON.stringify(user));
+  if (!result.ok) {
     notifyStorageError(true);
   }
-  return { ...DEFAULT_USER };
+  return result;
 }
 
 export function saveUserSafe(user: UserProfile): boolean {
-  try {
-    localStorage.setItem(USER_KEY, JSON.stringify(user));
-    return true;
-  } catch {
-    notifyStorageError(true);
-    return false;
-  }
+  return saveUserWithStatus(user).ok;
 }
 
 export function saveUser(user: UserProfile): void {
-  saveUserSafe(user);
+  saveUserWithStatus(user);
 }
 
 export function saveLocalProfile(input: {
@@ -124,12 +187,47 @@ export function saveLocalProfile(input: {
   return { ok, user: nextUser };
 }
 
-export function loadProgress(): UserProgress {
+export function loadProgressSnapshot(): StorageReadSnapshot<UserProgress> {
+  const res = safeReadRaw(PROGRESS_KEY);
+  if (res.status === 'denied') {
+    return {
+      value: { ...DEFAULT_PROGRESS },
+      status: 'denied',
+      key: PROGRESS_KEY,
+      rawFingerprint: null,
+      errorMessage: res.errorMessage,
+    };
+  }
+  if (res.status === 'missing' || res.raw === null) {
+    return {
+      value: { ...DEFAULT_PROGRESS },
+      status: 'missing',
+      key: PROGRESS_KEY,
+      rawFingerprint: null,
+    };
+  }
   try {
-    const raw = localStorage.getItem(PROGRESS_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<UserProgress>;
+    const parsed: unknown = JSON.parse(res.raw);
+    if (!isPlainObject(parsed)) {
       return {
+        value: { ...DEFAULT_PROGRESS },
+        status: 'malformed',
+        key: PROGRESS_KEY,
+        rawFingerprint: res.raw,
+        errorMessage: 'Progress record is not an object',
+      };
+    }
+    if (isFutureSchemaRecord(parsed, 1)) {
+      return {
+        value: { ...DEFAULT_PROGRESS },
+        status: 'future-schema',
+        key: PROGRESS_KEY,
+        rawFingerprint: res.raw,
+        errorMessage: 'Progress schema version is newer than supported',
+      };
+    }
+    return {
+      value: {
         signSystem: parsed.signSystem === 'isl' ? 'isl' : 'thsl',
         hasSwitchedSystem: Boolean(parsed.hasSwitchedSystem),
         completedLessons: Array.isArray(parsed.completedLessons)
@@ -141,8 +239,14 @@ export function loadProgress(): UserProgress {
         claimedQuests: Array.isArray(parsed.claimedQuests)
           ? parsed.claimedQuests.filter((v): v is string => typeof v === 'string')
           : [],
-        xp: typeof parsed.xp === 'number' && Number.isFinite(parsed.xp) ? parsed.xp : 40,
-        gems: typeof parsed.gems === 'number' && Number.isFinite(parsed.gems) ? parsed.gems : 50,
+        xp:
+          typeof parsed.xp === 'number' && Number.isFinite(parsed.xp)
+            ? parsed.xp
+            : 40,
+        gems:
+          typeof parsed.gems === 'number' && Number.isFinite(parsed.gems)
+            ? parsed.gems
+            : 50,
         hearts:
           typeof parsed.hearts === 'number' && Number.isFinite(parsed.hearts)
             ? parsed.hearts
@@ -151,15 +255,29 @@ export function loadProgress(): UserProgress {
           typeof parsed.streak === 'number' && Number.isFinite(parsed.streak)
             ? parsed.streak
             : 1,
-      };
-    }
-  } catch {
-    notifyStorageError(true);
+      },
+      status: 'ok',
+      key: PROGRESS_KEY,
+      rawFingerprint: res.raw,
+    };
+  } catch (err) {
+    return {
+      value: { ...DEFAULT_PROGRESS },
+      status: 'malformed',
+      key: PROGRESS_KEY,
+      rawFingerprint: res.raw,
+      errorMessage: err instanceof Error ? err.message : String(err),
+    };
   }
-  return { ...DEFAULT_PROGRESS };
 }
 
-export async function saveProgress(progress: UserProgress): Promise<void> {
+export function loadProgress(): UserProgress {
+  return loadProgressSnapshot().value;
+}
+
+export async function saveProgressWithStatus(
+  progress: UserProgress
+): Promise<StorageWriteResult> {
   const payload: UserProgress = {
     signSystem: progress.signSystem,
     hasSwitchedSystem: progress.hasSwitchedSystem,
@@ -172,9 +290,8 @@ export async function saveProgress(progress: UserProgress): Promise<void> {
     streak: progress.streak,
   };
 
-  try {
-    localStorage.setItem(PROGRESS_KEY, JSON.stringify(payload));
-  } catch {
+  const result = safeWriteRaw(PROGRESS_KEY, JSON.stringify(payload));
+  if (!result.ok) {
     notifyStorageError(true);
   }
 
@@ -190,6 +307,12 @@ export async function saveProgress(progress: UserProgress): Promise<void> {
       // fallback stays safely persisted in localStorage
     }
   }
+
+  return result;
+}
+
+export async function saveProgress(progress: UserProgress): Promise<void> {
+  await saveProgressWithStatus(progress);
 }
 
 export async function loginOrRegister(payload: {
@@ -217,7 +340,10 @@ export async function loginOrRegister(payload: {
 
 export async function logoutUser(): Promise<UserProfile> {
   const guest = { ...DEFAULT_USER };
-  saveUser(guest);
+  const snap = loadUserSnapshot();
+  if (snap.status === 'ok' || snap.status === 'missing') {
+    saveUserWithStatus(guest);
+  }
   return guest;
 }
 

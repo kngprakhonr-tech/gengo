@@ -215,7 +215,7 @@ export const SignStage: React.FC<SignStageProps> = ({
                 <button
                   type="button"
                   onClick={() => setRetrySeed((n) => n + 1)}
-                  className="ks-focus-ring inline-flex min-h-[36px] items-center gap-1 rounded-control border border-ks-border bg-ks-surface-raised px-2.5 py-1 text-xs font-bold text-ks-ink hover:bg-ks-surface-subtle"
+                  className="ks-focus-ring inline-flex min-h-[44px] items-center gap-1 rounded-control border border-ks-border-control/60 bg-ks-surface-raised px-2.5 py-1 text-xs font-bold text-ks-ink hover:bg-ks-surface-subtle"
                 >
                   <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{copy.common.retry}</span>
@@ -308,7 +308,7 @@ export const SignStage: React.FC<SignStageProps> = ({
             href={media.sourcePageUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="ks-focus-ring inline-flex min-h-[40px] items-center gap-1 rounded-control border border-ks-border bg-ks-surface px-2.5 py-1 text-xs font-bold text-ks-ink-secondary hover:bg-ks-surface-subtle"
+            className="ks-focus-ring inline-flex min-h-[44px] items-center gap-1 rounded-control border border-ks-border-control/50 bg-ks-surface px-2.5 py-1 text-xs font-bold text-ks-ink-secondary hover:bg-ks-surface-subtle"
           >
             <span>{media.sourceEntryId ?? copy.common.sourceLabel}</span>
             <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />

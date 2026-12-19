@@ -491,7 +491,7 @@ export const DuoOnboarding: React.FC<DuoOnboardingProps> = ({
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder={uiLanguage === 'en' ? 'e.g. Mint…' : 'เช่น มินท์ หรือ น้องกบ…'}
-                  className="ks-focus-ring min-h-[48px] w-full rounded-control border-2 border-ks-border bg-white px-3.5 py-2 text-base font-medium text-ks-ink"
+                  className="ks-focus-ring min-h-[48px] w-full rounded-control border-2 border-ks-border-control bg-white px-3.5 py-2 text-base font-medium text-ks-ink"
                 />
               </div>
 
@@ -699,7 +699,7 @@ export const DuoOnboarding: React.FC<DuoOnboardingProps> = ({
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       placeholder={uiLanguage === 'en' ? 'Frog Learner…' : 'น้องกบฝึกหัด…'}
-                      className="ks-focus-ring min-h-[48px] w-full rounded-control border-2 border-ks-border bg-white px-4 py-2 text-base font-medium text-ks-ink"
+                      className="ks-focus-ring min-h-[48px] w-full rounded-control border-2 border-ks-border-control bg-white px-4 py-2 text-base font-medium text-ks-ink"
                     />
                   </div>
 

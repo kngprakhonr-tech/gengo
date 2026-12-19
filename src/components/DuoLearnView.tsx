@@ -19,6 +19,7 @@ import {
 import { SIGN_ENTRIES } from '../data/signData';
 import { CompanionState, selectDueReviews, WARDROBE_ITEMS, WardrobeSlot } from '../state/companionStore';
 import {
+  LessonReturnContext,
   PlaybackSpeed,
   PracticeLaunchContext,
   SignEntry,
@@ -505,6 +506,8 @@ interface DuoLearnViewProps {
   onOpenPond?: () => void;
   onOpenWardrobe?: (initialSlot?: WardrobeSlot) => void;
   onImmersiveChange?: (immersive: boolean) => void;
+  pendingLessonReturn?: (LessonReturnContext & { nonce: number }) | null;
+  onConsumeLessonReturn?: () => void;
 }
 
 type ActiveSession =
@@ -540,6 +543,8 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
   onOpenPond,
   onOpenWardrobe,
   onImmersiveChange,
+  pendingLessonReturn = null,
+  onConsumeLessonReturn,
 }) => {
   const copy = getUiCopy(uiLanguage);
 
@@ -793,6 +798,39 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [triggerReviewNonce]);
+
+  const lastHandledLessonReturnNonceRef = useRef<number>(0);
+  useEffect(() => {
+    if (
+      !pendingLessonReturn ||
+      pendingLessonReturn.nonce <= 0 ||
+      lastHandledLessonReturnNonceRef.current === pendingLessonReturn.nonce
+    ) {
+      return;
+    }
+    lastHandledLessonReturnNonceRef.current = pendingLessonReturn.nonce;
+
+    if (pendingLessonReturn.kind === 'lesson' && pendingLessonReturn.lessonId) {
+      for (const lvl of CURRICULUM_LEVELS) {
+        const node = lvl.lessons.find((l) => l.id === pendingLessonReturn.lessonId);
+        if (node) {
+          startLesson(node, pendingLessonReturn.levelNum ?? lvl.level, pendingLessonReturn.stepIdx);
+          setSlowMode(pendingLessonReturn.slowMode);
+          break;
+        }
+      }
+    } else if (pendingLessonReturn.kind === 'scenario' && pendingLessonReturn.scenarioId) {
+      const pack = SCENARIO_PACKS.find((p) => p.id === pendingLessonReturn.scenarioId);
+      if (pack) {
+        startScenarioSession(pack);
+        setStepIdx(Math.min(pendingLessonReturn.stepIdx, Math.max(0, pack.signIds.length - 1)));
+        setSlowMode(pendingLessonReturn.slowMode);
+      }
+    }
+
+    onConsumeLessonReturn?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingLessonReturn]);
 
   const closeSession = () => {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -1798,6 +1836,25 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
                         source: 'lesson',
                         speed: slowMode ? 0.5 : 1,
                         returnTarget: 'learn',
+                        lessonReturn:
+                          session.kind === 'lesson'
+                            ? {
+                                kind: 'lesson',
+                                lessonId: session.node.id,
+                                levelNum: session.levelNum,
+                                signId,
+                                stepIdx,
+                                slowMode,
+                              }
+                            : session.kind === 'scenario'
+                              ? {
+                                  kind: 'scenario',
+                                  scenarioId: session.pack.id,
+                                  signId,
+                                  stepIdx,
+                                  slowMode,
+                                }
+                              : undefined,
                       });
                     }}
                   >
@@ -1846,7 +1903,7 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
 
   // Main Learn Workspace
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 pt-4 pb-8 md600:px-6 wide840:px-8">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-3 pt-4 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md600:px-6 wide840:px-8">
       {/* Top Track & Daily Goal Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-panel border-2 border-ks-border bg-ks-surface px-4 py-3">
         <div
@@ -1861,7 +1918,7 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
               playTap();
               onChangeSignSystem('thsl');
             }}
-            className={`ks-focus-ring min-h-[40px] rounded-[8px] px-3 text-sm font-bold transition-colors ${
+            className={`ks-focus-ring min-h-[44px] rounded-[8px] px-3 text-sm font-bold transition-colors ${
               signSystem === 'thsl'
                 ? 'bg-ks-primary text-ks-primary-ink'
                 : 'text-ks-ink-secondary hover:bg-white/60'
@@ -1876,7 +1933,7 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
               playTap();
               onChangeSignSystem('isl');
             }}
-            className={`ks-focus-ring min-h-[40px] rounded-[8px] px-3 text-sm font-bold transition-colors ${
+            className={`ks-focus-ring min-h-[44px] rounded-[8px] px-3 text-sm font-bold transition-colors ${
               signSystem === 'isl'
                 ? 'bg-ks-primary text-ks-primary-ink'
                 : 'text-ks-ink-secondary hover:bg-white/60'
