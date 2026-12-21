@@ -140,9 +140,9 @@ export const DuoProfileView: React.FC<DuoProfileViewProps> = ({
     xp === 40 && gems === 50 && completedLessons.length === 0 && claimedQuests.length === 0;
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-3 pt-4 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md600:px-6 wide840:px-8">
+    <div className="mx-auto flex w-full flex-col gap-4 px-3.5 pt-4 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))]">
       {/* Header Row */}
-      <header className="flex flex-wrap items-start justify-between gap-3 rounded-panel border-2 border-ks-border bg-ks-surface p-3 md600:p-4">
+      <header className="flex flex-wrap items-start justify-between gap-3 rounded-panel border-2 border-ks-border bg-ks-surface p-3.5">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
           <div className="flex h-[56px] w-[56px] shrink-0 items-center justify-center rounded-panel border-2 border-ks-border bg-ks-primary-soft">
             <FrogSticker
@@ -167,7 +167,7 @@ export const DuoProfileView: React.FC<DuoProfileViewProps> = ({
           </div>
         </div>
 
-        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+        <div className="flex w-full flex-wrap items-center gap-2">
           <ActionButton
             variant="secondary"
             className="max-w-full min-h-[48px] text-center whitespace-normal break-words"
@@ -199,10 +199,10 @@ export const DuoProfileView: React.FC<DuoProfileViewProps> = ({
         </div>
       </header>
 
-      {/* Two-Column Tablet Workspace */}
-      <div className="grid grid-cols-1 gap-5 wide840:grid-cols-[1.15fr_1fr] wide840:items-start">
-        {/* Left Column: Pond / Compact Companion + Daily Goal */}
-        <div className="space-y-5">
+      {/* Single-column mobile stack inside 430px app frame */}
+      <div className="flex flex-col gap-4">
+        {/* Pond / Compact Companion + Daily Goal */}
+        <div className="space-y-4">
           {compactCompanion ? (
             <section
               aria-label={copy.profile.pondTitle}
@@ -269,7 +269,7 @@ export const DuoProfileView: React.FC<DuoProfileViewProps> = ({
           {/* Quick Links */}
           <section
             aria-label={copy.profile.quickLinksTitle}
-            className="space-y-2 rounded-panel border-2 border-ks-border bg-ks-surface p-3 md600:p-4"
+            className="space-y-2 rounded-panel border-2 border-ks-border bg-ks-surface p-3.5"
           >
             <h2 className="break-words text-base font-bold text-ks-ink">
               {copy.profile.quickLinksTitle}
@@ -349,7 +349,7 @@ export const DuoProfileView: React.FC<DuoProfileViewProps> = ({
           {/* Honest Stats Card */}
           <section
             aria-label={uiLanguage === 'en' ? 'Study records' : 'สถิติการฝึก'}
-            className="space-y-3 rounded-panel border-2 border-ks-border bg-ks-surface p-3 md600:p-4"
+            className="space-y-3 rounded-panel border-2 border-ks-border bg-ks-surface p-3.5"
           >
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-2.5">
               <div className="min-w-0 rounded-control border border-ks-border bg-ks-canvas p-3">

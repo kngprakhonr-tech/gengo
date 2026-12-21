@@ -2,7 +2,6 @@ import React from 'react';
 import { AlertTriangle, BookOpen, Camera, Home, RotateCcw, User } from 'lucide-react';
 import { UiLanguage } from '../types/sign';
 import { getUiCopy } from '../utils/i18n';
-import { FrogSticker } from './FrogSticker';
 
 export type AppDestination = 'learn' | 'camera' | 'dictionary' | 'profile';
 
@@ -61,7 +60,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   return (
     <div
       id="ks-app-shell"
-      className="ks-shell-height flex w-full flex-col overflow-hidden bg-ks-canvas text-ks-ink wide840:flex-row"
+      className="flex h-full w-full flex-col overflow-hidden bg-ks-canvas text-ks-ink"
     >
       <a
         href="#ks-main-content"
@@ -70,22 +69,13 @@ export const AppShell: React.FC<AppShellProps> = ({
         {copy.nav.skipToMain}
       </a>
 
-      {/* Single adaptive navigation landmark: 80px rail on >=840px, bottom bar on <840px */}
+      {/* Adaptive bottom navigation locked inside mobile app frame */}
       {!immersiveMode && (
         <nav
           aria-label={copy.nav.primaryNavLabel}
-          className="order-2 shrink-0 border-t-2 border-ks-border bg-ks-surface px-[4px] pt-1.5 pb-[calc(6px+env(safe-area-inset-bottom,0px))] wide840:order-1 wide840:flex wide840:w-20 wide840:flex-col wide840:items-center wide840:border-t-0 wide840:border-r-2 wide840:px-1.5 wide840:py-4"
+          className="order-2 shrink-0 border-t-2 border-ks-border bg-ks-surface px-[4px] pt-1.5 pb-[calc(6px+env(safe-area-inset-bottom,0px))]"
         >
-          <div className="mb-4 hidden flex-col items-center gap-1 wide840:flex">
-            <div className="flex h-12 w-12 items-center justify-center rounded-panel border-2 border-ks-border bg-ks-primary-soft">
-              <FrogSticker name="peace" size={42} reducedMotion={reducedMotion} decorative />
-            </div>
-            <span className="text-[11px] font-bold tracking-tight text-ks-ink-secondary">
-              KeroSign
-            </span>
-          </div>
-
-          <div className="mx-auto grid max-w-lg grid-cols-4 gap-[4px] wide840:flex wide840:w-full wide840:flex-col wide840:gap-2">
+          <div className="mx-auto grid w-full grid-cols-4 gap-[4px]">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
@@ -118,12 +108,12 @@ export const AppShell: React.FC<AppShellProps> = ({
       )}
 
       {/* Primary content column: single scroll owner inside views */}
-      <div className="order-1 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden wide840:order-2">
+      <div className="order-1 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {showBanner && (
           <div
             role="status"
             data-storage-warning={storageBanner?.kind ?? 'generic'}
-            className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b-2 border-ks-correction-depth bg-ks-correction-soft px-3 py-2 text-xs font-semibold text-ks-correction-ink sm:text-sm"
+            className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b-2 border-ks-correction-depth bg-ks-correction-soft px-3 py-2 text-xs font-semibold text-ks-correction-ink"
           >
             <div className="flex min-w-0 flex-1 items-start gap-2">
               <AlertTriangle className="mt-0.5 h-[16px] w-[16px] shrink-0" aria-hidden="true" />

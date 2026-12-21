@@ -112,7 +112,7 @@ export const DuoOnboarding: React.FC<DuoOnboardingProps> = ({
       aria-label={uiLanguage === 'en' ? 'Welcome to KeroSign' : 'ยินดีต้อนรับสู่ KeroSign'}
       className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-ks-canvas text-ks-ink"
     >
-      <div className="mx-auto flex h-full w-full max-w-3xl flex-col px-4 pt-4 pb-[calc(16px+env(safe-area-inset-bottom,0px))] md600:px-6">
+      <div className="mx-auto flex h-full w-full flex-col px-4 pt-4 pb-[calc(16px+env(safe-area-inset-bottom,0px))]">
         {/* Top bar */}
         <header className="flex shrink-0 items-center justify-between gap-3">
           {flow === 'setup' && step > 0 ? (
@@ -183,14 +183,14 @@ export const DuoOnboarding: React.FC<DuoOnboardingProps> = ({
         {/* Scrollable body */}
         <div className="mt-4 min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4">
           {flow === 'welcome' && (
-            <div className="ks-pane-enter grid grid-cols-1 gap-5 rounded-panel border-2 border-ks-border bg-ks-surface p-5 md600:grid-cols-2 md600:items-center md600:p-6">
+            <div className="ks-pane-enter grid grid-cols-1 gap-5 rounded-panel border-2 border-ks-border bg-ks-surface p-4">
               <div className="space-y-4">
                 <div className="flex items-center gap-3.5">
                   <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-panel border-2 border-ks-border bg-ks-primary-soft">
                     <FrogSticker name="peace" size={56} reducedMotion={reducedMotion} decorative />
                   </div>
                   <div className="min-w-0">
-                    <h1 className="text-2xl font-bold leading-[2.125rem] text-ks-ink md600:text-[1.75rem] md600:leading-[2.375rem]">
+                    <h1 className="text-2xl font-bold leading-[2.125rem] text-ks-ink">
                       {copy.learn.heroPrompt}
                     </h1>
                   </div>
@@ -217,7 +217,7 @@ export const DuoOnboarding: React.FC<DuoOnboardingProps> = ({
                     <span>{uiLanguage === 'en' ? 'Try your first sign' : 'ลองฝึกคำแรก'}</span>
                   </ActionButton>
 
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2">
                     <ActionButton
                       variant="secondary"
                       onClick={() => {

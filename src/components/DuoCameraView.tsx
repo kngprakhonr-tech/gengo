@@ -405,7 +405,7 @@ export const DuoCameraView: React.FC<DuoCameraViewProps> = ({
   );
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-3 pt-4 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md600:px-6 wide840:px-8">
+    <div className="mx-auto flex w-full flex-col gap-4 px-3.5 pt-4 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))]">
       {/* Header bar */}
       <header
         ref={stageHeadingRef}
@@ -480,11 +480,11 @@ export const DuoCameraView: React.FC<DuoCameraViewProps> = ({
         )}
       </div>
 
-      {/* Narrow Phone/Portrait Switcher (<840px) */}
+      {/* Narrow Phone/Portrait Switcher (always active inside 430px app frame) */}
       <div
         role="tablist"
         aria-label={uiLanguage === 'en' ? 'Practice view mode' : 'สลับมุมมองฝึกท่า'}
-        className="grid grid-cols-2 gap-2 rounded-panel border-2 border-ks-border bg-ks-surface p-1.5 wide840:hidden"
+        className="grid grid-cols-2 gap-2 rounded-panel border-2 border-ks-border bg-ks-surface p-1.5"
       >
         <button
           type="button"
@@ -521,19 +521,19 @@ export const DuoCameraView: React.FC<DuoCameraViewProps> = ({
         </button>
       </div>
 
-      {/* Stage Grid: paired side-by-side on wide840, single reserved stage on narrow */}
-      <div className="grid grid-cols-1 gap-4 wide840:grid-cols-2">
-        <div className={narrowPane === 'model' ? 'block' : 'hidden wide840:block'}>
+      {/* Single reserved stage inside 430px app frame */}
+      <div className="grid grid-cols-1 gap-4">
+        <div className={narrowPane === 'model' ? 'block' : 'hidden'}>
           {modelPanel}
         </div>
-        <div className={narrowPane === 'mirror' ? 'block' : 'hidden wide840:block'}>
+        <div className={narrowPane === 'mirror' ? 'block' : 'hidden'}>
           {mirrorPanel}
         </div>
       </div>
 
       {/* Practice Action Bar */}
       <div className="space-y-3 rounded-panel border-2 border-ks-border bg-ks-surface p-4">
-        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-2.5">
           <button
             type="button"
             aria-expanded={showDetails}
@@ -548,7 +548,7 @@ export const DuoCameraView: React.FC<DuoCameraViewProps> = ({
             )}
           </button>
 
-          <div className="flex flex-1 flex-col gap-2 sm:flex-row sm:justify-end">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-2">
             <ActionButton
               variant="secondary"
               onClick={() => {
@@ -655,7 +655,7 @@ export const DuoCameraView: React.FC<DuoCameraViewProps> = ({
             onAddCustomPhrase(trimmed);
             setManualInput('');
           }}
-          className="flex flex-col gap-2 sm:flex-row"
+          className="flex flex-col gap-2"
         >
           <label htmlFor="ks-manual-phrase" className="sr-only">
             {copy.practice.manualPlaceholder}
@@ -691,12 +691,12 @@ export const DuoCameraView: React.FC<DuoCameraViewProps> = ({
             </div>
           )}
 
-          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="flex flex-col gap-2">
             <ActionButton
               variant={isSpeaking ? 'correction' : 'primary'}
               disabled={!combinedPhrase}
               onClick={handleSpeak}
-              className="w-full sm:w-auto"
+              className="w-full"
             >
               {isSpeaking ? (
                 <>
@@ -711,34 +711,36 @@ export const DuoCameraView: React.FC<DuoCameraViewProps> = ({
               )}
             </ActionButton>
 
-            <ActionButton
-              variant="secondary"
-              disabled={tokens.length === 0 && customWords.length === 0}
-              onClick={() => {
-                playTap();
-                onUndoPhrase();
-              }}
-              aria-label={copy.practice.undo}
-            >
-              <RotateCcw className="h-4 w-4" aria-hidden="true" />
-              <span>{copy.practice.undo}</span>
-            </ActionButton>
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-2">
+              <ActionButton
+                variant="secondary"
+                disabled={tokens.length === 0 && customWords.length === 0}
+                onClick={() => {
+                  playTap();
+                  onUndoPhrase();
+                }}
+                aria-label={copy.practice.undo}
+              >
+                <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                <span>{copy.practice.undo}</span>
+              </ActionButton>
 
-            <ActionButton
-              variant="secondary"
-              disabled={tokens.length === 0 && customWords.length === 0}
-              onClick={() => {
-                if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-                  window.speechSynthesis.cancel();
-                }
-                setIsSpeaking(false);
-                onClearPhrase();
-              }}
-              aria-label={copy.practice.clear}
-            >
-              <Trash2 className="h-4 w-4" aria-hidden="true" />
-              <span>{copy.practice.clear}</span>
-            </ActionButton>
+              <ActionButton
+                variant="secondary"
+                disabled={tokens.length === 0 && customWords.length === 0}
+                onClick={() => {
+                  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+                    window.speechSynthesis.cancel();
+                  }
+                  setIsSpeaking(false);
+                  onClearPhrase();
+                }}
+                aria-label={copy.practice.clear}
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                <span>{copy.practice.clear}</span>
+              </ActionButton>
+            </div>
           </div>
         </div>
       </section>

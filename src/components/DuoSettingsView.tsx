@@ -224,9 +224,9 @@ export const DuoSettingsView: React.FC<DuoSettingsViewProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={isEn ? 'Settings' : 'ตั้งค่า'}
-      className="fixed inset-0 z-50 ks-shell-height flex flex-col bg-ks-canvas text-ks-ink"
+      className="fixed inset-0 z-50 flex h-full flex-col bg-ks-canvas text-ks-ink"
     >
-      <div className="mx-auto flex h-full w-full max-w-3xl flex-col">
+      <div className="mx-auto flex h-full w-full flex-col">
         <header className="flex shrink-0 items-center justify-between border-b-2 border-ks-border bg-ks-surface px-4 py-3">
           <button
             ref={backBtnRef}
@@ -642,17 +642,15 @@ export const DuoSettingsView: React.FC<DuoSettingsViewProps> = ({
             ))}
           </div>
 
-          <div className="flex flex-col gap-2 sm:flex-row">
+          <div className="flex flex-col gap-2">
             <ActionButton
               variant="secondary"
-              className="sm:flex-1"
               onClick={() => setResetModalOpen(false)}
             >
               {isEn ? 'Cancel' : 'ยกเลิก'}
             </ActionButton>
             <ActionButton
               variant="correction"
-              className="sm:flex-1"
               disabled={!anyScopeChecked}
               onClick={() => {
                 onResetScoped(scopes);

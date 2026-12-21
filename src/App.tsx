@@ -1494,8 +1494,15 @@ export function App() {
   );
 
   return (
-    <>
-      <AppShell
+    <div
+      id="ks-viewport-stage"
+      className="ks-shell-height flex w-full items-center justify-center overflow-hidden bg-gradient-to-br from-[#E6F1D8] via-[#F2F7EA] to-[#F7F1E8] min-[480px]:p-4"
+    >
+      <div
+        id="ks-app-frame"
+        className="relative flex h-full w-full max-w-[430px] flex-col overflow-hidden bg-ks-canvas text-ks-ink [transform:translateZ(0)] min-[480px]:max-h-[860px] min-[480px]:rounded-[28px] min-[480px]:border-2 min-[480px]:border-[#D2DFC2] min-[480px]:shadow-[0_24px_64px_-16px_rgba(44,52,36,0.18),0_4px_16px_-4px_rgba(44,52,36,0.08)]"
+      >
+        <AppShell
         activeTab={activeTab}
         navDirection={navDirection}
         mainRef={mainScrollRef}
@@ -1842,7 +1849,9 @@ export function App() {
           />
         </Suspense>
       )}
-    </>
+        <div id="ks-portal-root" />
+      </div>
+    </div>
   );
 }
 

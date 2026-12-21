@@ -34,7 +34,7 @@ export const ChoiceGroup: React.FC<ChoiceGroupProps> = ({
           {uiLanguage === 'en' ? 'Choose the matching sign meaning' : 'เลือกความหมายที่ตรงกับท่าภาษามือ'}
         </legend>
 
-        <div className="grid grid-cols-1 gap-2.5 md600:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2.5">
           {options.map((opt) => {
             const label = getSignPrimaryLabel(opt, system);
             const checked = selectedId === opt.id;

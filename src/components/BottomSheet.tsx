@@ -40,7 +40,6 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   onClose,
   title,
   closeLabel = 'ปิด',
-  maxWidthClass = 'md600:max-w-xl',
   children,
 }) => {
   const titleId = useId();
@@ -108,7 +107,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-[#182014]/55 md600:items-center md600:p-6"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#182014]/55"
       onClick={onClose}
     >
       <div
@@ -117,7 +116,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
         aria-modal="true"
         aria-labelledby={titleId}
         onClick={(e) => e.stopPropagation()}
-        className={`ks-sheet-enter flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-sheet border-2 border-ks-border bg-ks-surface shadow-2xl md600:rounded-sheet ${maxWidthClass}`}
+        className="ks-sheet-enter flex max-h-[88%] w-full flex-col overflow-hidden rounded-t-sheet border-2 border-b-0 border-ks-border bg-ks-surface shadow-2xl"
       >
         <div className="flex shrink-0 items-center justify-between gap-3 border-b-2 border-ks-border px-4 py-3">
           <h2
@@ -142,6 +141,6 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
         </div>
       </div>
     </div>,
-    document.body
+    document.getElementById('ks-portal-root') ?? document.body
   );
 };

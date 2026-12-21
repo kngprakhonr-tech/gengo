@@ -76,11 +76,7 @@ export const KeroPond: React.FC<KeroPondProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
 
-  const [isWide, setIsWide] = useState<boolean>(() =>
-    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia('(min-width: 600px)').matches
-      : false
-  );
+  const [isWide, setIsWide] = useState<boolean>(false);
   const [isInView, setIsInView] = useState<boolean>(true);
   const [docHidden, setDocHidden] = useState<boolean>(() =>
     typeof document !== 'undefined' ? document.hidden : false
@@ -111,18 +107,21 @@ export const KeroPond: React.FC<KeroPondProps> = ({
 
   const scenePaused = paused || !isInView || docHidden;
 
-  // Responsive viewBox: tablet expands horizontal scenery instead of inflating Kero
+  // Responsive viewBox: measure container width so the pond stays compact inside the 430px app frame
   useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-    const mq = window.matchMedia('(min-width: 600px)');
-    const sync = () => setIsWide(mq.matches);
-    sync();
-    if (typeof mq.addEventListener === 'function') {
-      mq.addEventListener('change', sync);
-      return () => mq.removeEventListener('change', sync);
+    const el = containerRef.current;
+    if (!el) return;
+    const measure = () => {
+      setIsWide(el.getBoundingClientRect().width >= 520);
+    };
+    measure();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(measure);
+      ro.observe(el);
+      return () => ro.disconnect();
     }
-    mq.addListener(sync);
-    return () => mq.removeListener(sync);
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
   }, []);
 
   // Pause pond when scrolled offscreen
@@ -342,7 +341,7 @@ export const KeroPond: React.FC<KeroPondProps> = ({
   return (
     <section
       aria-label={copy.profile.pondTitle}
-      className="space-y-4 rounded-panel border-2 border-ks-border bg-ks-surface p-3 md600:p-5"
+      className="space-y-4 rounded-panel border-2 border-ks-border bg-ks-surface p-3.5"
     >
       <div className="flex flex-wrap items-start justify-between gap-2.5">
         <div className="min-w-0 flex-1">
@@ -700,7 +699,7 @@ export const KeroPond: React.FC<KeroPondProps> = ({
       </div>
 
       {/* Free Care Controls (No countdowns or penalties) */}
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2">
         <ActionButton variant="secondary" onClick={handleFeed}>
           <Cookie className="h-4 w-4 text-ks-reward-ink" aria-hidden="true" />
           <span>{copy.profile.feedKero}</span>

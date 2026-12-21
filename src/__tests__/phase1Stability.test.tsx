@@ -692,4 +692,45 @@ describe('Phase 1 stability, large text, dictionary lookup, and contextual navig
       }
     });
   });
+
+  describe('Mobile app frame containment', () => {
+    it('renders #ks-app-frame capped at 430px and portals BottomSheet inside #ks-portal-root', async () => {
+      localStorage.setItem('kerosign_onboarding_done_v1', '1');
+      await act(async () => {
+        root.render(<App />);
+      });
+
+      const frame = container.querySelector('#ks-app-frame');
+      const shell = container.querySelector<HTMLElement & { inert: boolean }>('#ks-app-shell');
+      const portalRoot = container.querySelector('#ks-portal-root');
+
+      expect(frame).not.toBeNull();
+      expect(frame?.className).toContain('max-w-[430px]');
+      expect(shell).not.toBeNull();
+      expect(portalRoot).not.toBeNull();
+      expect(frame?.contains(shell!)).toBe(true);
+      expect(frame?.contains(portalRoot!)).toBe(true);
+
+      // Navigate to Dictionary and open a word detail BottomSheet
+      const dictNavBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('nav button')).find(
+        (b) => b.textContent?.includes('ค้นคำ')
+      )!;
+      await act(async () => {
+        dictNavBtn.click();
+      });
+
+      const helloBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('main button')).find(
+        (b) => b.textContent?.includes('สวัสดี')
+      )!;
+      await act(async () => {
+        helloBtn.click();
+      });
+
+      const dialog = portalRoot?.querySelector('[role="dialog"]');
+      expect(dialog).not.toBeNull();
+      expect(frame?.contains(dialog!)).toBe(true);
+      expect(shell?.contains(dialog!)).toBe(false);
+      expect(shell?.inert).toBe(true);
+    });
+  });
 });

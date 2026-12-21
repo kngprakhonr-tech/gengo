@@ -1202,15 +1202,6 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
     finishActiveSession();
   };
 
-  // Current inspector lesson data
-  const inspectorData = useMemo(() => {
-    for (const lvl of CURRICULUM_LEVELS) {
-      const found = lvl.lessons.find((l) => l.id === selectedInspectorLessonId);
-      if (found) return { level: lvl, lesson: found };
-    }
-    return { level: heroLevel, lesson: heroLesson };
-  }, [selectedInspectorLessonId, heroLevel, heroLesson]);
-
   const doneMinutes = Math.floor(todayStudySeconds / 60);
   const goalRatio = Math.min(100, Math.round((todayStudySeconds / (dailyGoalMinutes * 60)) * 100));
 
@@ -1272,9 +1263,9 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
                 ? session.pack.titleEn
                 : session.pack.titleTh
         }
-        className="fixed inset-0 z-50 ks-shell-height flex flex-col bg-ks-canvas text-ks-ink"
+        className="fixed inset-0 z-50 flex h-full flex-col bg-ks-canvas text-ks-ink"
       >
-        <div className="mx-auto flex h-full w-full max-w-3xl flex-col px-4 pt-3 pb-[calc(16px+env(safe-area-inset-bottom,0px))] md600:px-6">
+        <div className="mx-auto flex h-full w-full flex-col px-4 pt-3 pb-[calc(16px+env(safe-area-inset-bottom,0px))]">
           {/* Session Top Bar */}
           <div className="flex shrink-0 items-center gap-3">
             <button
@@ -1820,10 +1811,9 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
                   );
                 })()}
 
-                <div className="flex flex-col gap-2.5 pt-1 sm:flex-row">
+                <div className="flex flex-col gap-2.5 pt-1">
                   <ActionButton
                     variant="secondary"
-                    className="sm:flex-1"
                     onClick={() => {
                       const signId = activeObserveSign.id;
                       if (session.kind === 'lesson') {
@@ -1864,7 +1854,6 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
 
                   <ActionButton
                     variant="primary"
-                    className="sm:flex-1"
                     onClick={() => {
                       playTap();
                       setShowGuidance(false);
@@ -1903,7 +1892,7 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
 
   // Main Learn Workspace
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-3 pt-4 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md600:px-6 wide840:px-8">
+    <div className="mx-auto flex w-full flex-col gap-4 px-3.5 pt-4 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))]">
       {/* Top Track & Daily Goal Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-panel border-2 border-ks-border bg-ks-surface px-4 py-3">
         <div
@@ -1955,7 +1944,7 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
               />
             </div>
           </div>
-          <div className="hidden items-center gap-1 rounded-control border border-ks-border bg-ks-correction-soft px-2.5 py-1.5 text-sm font-bold text-ks-correction-ink tabular-nums sm:flex">
+          <div className="hidden items-center gap-1 rounded-control border border-ks-border bg-ks-correction-soft px-2.5 py-1.5 text-sm font-bold text-ks-correction-ink tabular-nums min-[360px]:flex">
             <Heart className="h-4 w-4 fill-ks-correction text-ks-correction-ink" aria-hidden="true" />
             <span>{hearts}</span>
           </div>
@@ -1969,7 +1958,7 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
       {/* Hero Pond Card: matches Section 03 wireframe */}
       <section
         aria-label={uiLanguage === 'en' ? 'Current learning stop' : 'บทเรียนปัจจุบัน'}
-        className="rounded-panel border-2 border-ks-border bg-ks-surface p-4 md600:p-5"
+        className="rounded-panel border-2 border-ks-border bg-ks-surface p-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -2023,7 +2012,7 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
                     onClick={(e) => startLesson(node, heroLevel.level, 0, e.currentTarget)}
                     title={`${node.code} · ${lessonTitleFor(node)}`}
                     aria-label={`${node.code} ${lessonTitleFor(node)}${isDone ? (uiLanguage === 'en' ? ' (Done)' : ' (ผ่านแล้ว)') : ''}`}
-                    className={`ks-focus-ring flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 text-xs font-bold transition-colors md600:h-12 md600:w-12 ${
+                    className={`ks-focus-ring flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 text-xs font-bold transition-colors ${
                       isDone
                         ? 'border-ks-reward-depth bg-ks-reward text-ks-reward-ink'
                         : isCurrent
@@ -2050,11 +2039,10 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
           </p>
         )}
 
-        <div className="mt-4 flex flex-col gap-2.5 sm:flex-row">
+        <div className="mt-4 flex flex-col gap-2.5">
           <ActionButton
             variant="primary"
             size="lg"
-            className="sm:flex-1"
             onClick={(e) =>
               startLesson(
                 heroLesson,
@@ -2093,8 +2081,8 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
         </div>
       </section>
 
-      {/* Main Split on Tablet (>=840px): Left Map/List + Right Sticky Inspector */}
-      <div className="flex flex-col gap-6 wide840:flex-row wide840:items-start">
+      {/* Single-column mobile curriculum stack inside 430px app frame */}
+      <div className="flex flex-col gap-5">
         <div className="min-w-0 flex-1 space-y-5">
           {viewMode === 'list' ? (
             <section
@@ -2201,7 +2189,7 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
                         ref={(el) => {
                           levelMapRefs.current[lvl.level] = el;
                         }}
-                        className="relative overflow-hidden px-4 py-5 md600:py-7"
+                        className="relative overflow-hidden px-4 py-5"
                         style={{
                           backgroundImage: `url(${lvl.mapImage})`,
                           backgroundSize: 'cover',
@@ -2243,7 +2231,7 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
                           </>
                         )}
 
-                        <div className="relative z-10 flex flex-col items-center gap-4 md600:gap-5">
+                        <div className="relative z-10 flex flex-col items-center gap-4">
                           {lvl.lessons.map((node) => {
                             const isDone = completedLessons.includes(node.id);
                             const isSelected = selectedInspectorLessonId === node.id;
@@ -2256,7 +2244,7 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
                                 {isHopDest && !reducedMotion && (
                                   <span
                                     aria-hidden="true"
-                                    className="ks-node-pulse pointer-events-none absolute -inset-1 h-[72px] w-[72px] rounded-full border-4 border-ks-reward md600:h-[88px] md600:w-[88px]"
+                                    className="ks-node-pulse pointer-events-none absolute -inset-1 h-[72px] w-[72px] rounded-full border-4 border-ks-reward"
                                   />
                                 )}
                                 <button
@@ -2268,7 +2256,7 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
                                     setSelectedInspectorLessonId(node.id);
                                     startLesson(node, lvl.level, 0, e.currentTarget);
                                   }}
-                                  className={`ks-focus-ring flex h-16 w-16 items-center justify-center rounded-full border-2 border-white shadow-md transition-transform active:translate-y-0.5 md600:h-20 md600:w-20 ${
+                                  className={`ks-focus-ring flex h-16 w-16 items-center justify-center rounded-full border-2 border-white shadow-md transition-transform active:translate-y-0.5 ${
                                     isDone
                                       ? 'border-b-[5px] border-b-[#B68B1E] bg-[#FFE394] text-[#4A3406]'
                                       : `${lvl.nodeStyle} ${isSelected ? 'ring-4 ring-white/85' : ''}`
@@ -2427,7 +2415,7 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
             <p className="mt-0.5 text-xs font-medium text-ks-ink-secondary">
               {copy.learn.scenariosDesc}
             </p>
-            <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <div className="mt-3 grid grid-cols-1 gap-2.5">
               {SCENARIO_PACKS.map((pack) => (
                 <button
                   key={pack.id}
@@ -2449,60 +2437,6 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
             </div>
           </section>
         </div>
-
-        {/* Wide Tablet Lesson Inspector Panel (>=840px) */}
-        <aside
-          aria-label={uiLanguage === 'en' ? 'Lesson inspector' : 'รายละเอียดบทเรียน'}
-          className="hidden shrink-0 space-y-4 wide840:sticky wide840:top-4 wide840:block wide840:w-[320px]"
-        >
-          <div className="rounded-panel border-2 border-ks-border bg-ks-surface p-4">
-            <span className="text-xs font-bold text-ks-ink-secondary">
-              LV {inspectorData.level.level} · {biomeNameFor(inspectorData.level.level)}
-            </span>
-            <h2 className="mt-0.5 text-lg font-bold text-ks-ink">
-              {lessonTitleFor(inspectorData.lesson)}
-            </h2>
-
-            <ul className="mt-3 space-y-2">
-              {inspectorData.lesson.signIds.map((id) => {
-                const entry = signMap.get(id);
-                if (!entry) return null;
-                const media = resolveSignMedia(entry, signSystem);
-                return (
-                  <li
-                    key={id}
-                    className="flex items-center justify-between gap-2 rounded-control border border-ks-border bg-ks-surface-subtle px-3 py-2 text-sm"
-                  >
-                    <span className="font-bold text-ks-ink">
-                      {getSignPrimaryLabel(entry, signSystem)}
-                    </span>
-                    <span className="text-xs font-semibold text-ks-ink-secondary">
-                      {media.hasVideo
-                        ? uiLanguage === 'en'
-                          ? 'Clip'
-                          : 'มีคลิป'
-                        : uiLanguage === 'en'
-                          ? 'Guide'
-                          : 'คำอธิบาย'}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-
-            <div className="mt-4">
-              <ActionButton
-                variant="primary"
-                fullWidth
-                onClick={(e) =>
-                  startLesson(inspectorData.lesson, inspectorData.level.level, 0, e.currentTarget)
-                }
-              >
-                {copy.learn.startLesson(lessonTitleFor(inspectorData.lesson))}
-              </ActionButton>
-            </div>
-          </div>
-        </aside>
       </div>
     </div>
   );

@@ -377,7 +377,7 @@ export const DuoDictionaryView: React.FC<DuoDictionaryViewProps> = ({
 
         {/* Either side-by-side comparison on split tablet, or single SignStage (tab switch unmounts previous video cleanly) */}
         {showCompare && canSplit ? (
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3">
             <div className="rounded-control border border-ks-border bg-ks-canvas p-3">
               <div className="mb-2 text-xs font-bold text-ks-ink-secondary">
                 {copy.systems.thslFull}
@@ -514,10 +514,10 @@ export const DuoDictionaryView: React.FC<DuoDictionaryViewProps> = ({
   return (
     <div
       ref={containerRef}
-      className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-3 pt-4 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md600:px-6 wide840:px-8"
+      className="mx-auto flex w-full flex-col gap-4 px-3.5 pt-4 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))]"
     >
       {/* Search + Fingerspelling Bar */}
-      <div className="flex flex-col gap-3 rounded-panel border-2 border-ks-border bg-ks-surface p-3 md600:p-4">
+      <div className="flex flex-col gap-3 rounded-panel border-2 border-ks-border bg-ks-surface p-3">
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex w-full min-w-[min(100%,14rem)] flex-1 items-center gap-1 rounded-control border-2 border-ks-border-control bg-white focus-within:outline focus-within:outline-[3px] focus-within:outline-ks-focus focus-within:outline-offset-2">
             <label htmlFor="ks-dict-search" className="sr-only">

@@ -273,7 +273,7 @@ export const KeroWardrobe: React.FC<KeroWardrobeProps> = ({
                   setActiveSlot(slot.id);
                   setPreviewItem(null);
                 }}
-                className={`ks-focus-ring min-h-[48px] rounded-[8px] px-2 text-xs font-bold md600:text-sm ${
+                className={`ks-focus-ring min-h-[48px] rounded-[8px] px-2 text-xs font-bold ${
                   active
                     ? 'bg-ks-primary text-ks-primary-ink'
                     : 'text-ks-ink-secondary hover:bg-white/60'
@@ -337,7 +337,7 @@ export const KeroWardrobe: React.FC<KeroWardrobeProps> = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="flex flex-col gap-2 pt-2 sm:flex-row">
+        <div className="flex flex-col gap-2 pt-2">
           <ActionButton
             variant="secondary"
             onClick={() => {
@@ -350,7 +350,7 @@ export const KeroWardrobe: React.FC<KeroWardrobeProps> = ({
             <span>{uiLanguage === 'en' ? 'Restore defaults' : 'คืนค่าเริ่มต้น'}</span>
           </ActionButton>
 
-          <ActionButton variant="primary" className="sm:flex-1" onClick={onClose}>
+          <ActionButton variant="primary" onClick={onClose}>
             {uiLanguage === 'en' ? 'Done' : 'เสร็จสิ้น'}
           </ActionButton>
         </div>
