@@ -357,12 +357,18 @@ export const KeroPond: React.FC<KeroPondProps> = ({
       aria-label={copy.profile.pondTitle}
       className="space-y-4 rounded-panel border-2 border-ks-border bg-ks-surface p-[12px]"
     >
-      <div className="flex flex-wrap items-start justify-between gap-2.5">
-        <div className="min-w-0 flex-1">
+      <div
+        data-pond-header="true"
+        className="flex flex-wrap items-start justify-between gap-2.5"
+      >
+        <div
+          data-pond-header-text="true"
+          className="min-w-[min(100%,11rem)] max-w-full grow basis-[min(100%,11rem)]"
+        >
           <h2 className="break-words text-lg font-bold leading-snug text-ks-ink">
             {copy.profile.pondTitle}
           </h2>
-          <p className="break-words text-xs font-medium text-ks-ink-secondary">
+          <p className="mt-0.5 break-words text-xs font-medium text-ks-ink-secondary tabular-nums">
             {uiLanguage === 'en'
               ? `${companion.blossoms.length} blossom(s) · ${companion.saved.length} saved seed(s)`
               : `ดอกบัวที่บานแล้ว ${companion.blossoms.length} ดอก · เมล็ดคำที่บันทึก ${companion.saved.length} คำ`}

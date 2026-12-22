@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { DuoCameraView } from '../components/DuoCameraView';
 import { DuoDictionaryView, DictionaryFilterState } from '../components/DuoDictionaryView';
+import { KeroPond } from '../components/KeroPond';
 import { ViewErrorBoundary } from '../components/ViewErrorBoundary';
 import { SIGN_ENTRIES } from '../data/signData';
 import {
@@ -1163,6 +1164,146 @@ describe('Phase 1 stability, large text, dictionary lookup, and contextual navig
         thTab.click();
       });
       expect(compareBtn.getAttribute('aria-pressed')).toBe('false');
+    });
+  });
+
+  describe('KeroPond large-text header & wardrobe focus regression', () => {
+    it('renders zero and multi-digit totals in Thai and English without truncation and uses a bounded wrap basis', async () => {
+      const zeroCompanion = createDefaultCompanionState();
+      const multiCompanion = createDefaultCompanionState();
+      multiCompanion.blossoms = Array.from({ length: 24 }, (_, idx) => ({
+        key: `thsl:blossom-${idx + 1}`,
+        system: 'thsl' as const,
+        signId: `blossom-${idx + 1}`,
+        bloomedDay: '2026-12-22',
+      }));
+      multiCompanion.saved = Array.from({ length: 128 }, (_, idx) => `thsl:seed-${idx + 1}`);
+
+      const cases = [
+        {
+          lang: 'th' as const,
+          companion: zeroCompanion,
+          heading: 'สระบัวของเคโระ',
+          counts: 'ดอกบัวที่บานแล้ว 0 ดอก · เมล็ดคำที่บันทึก 0 คำ',
+        },
+        {
+          lang: 'th' as const,
+          companion: multiCompanion,
+          heading: 'สระบัวของเคโระ',
+          counts: 'ดอกบัวที่บานแล้ว 24 ดอก · เมล็ดคำที่บันทึก 128 คำ',
+        },
+        {
+          lang: 'en' as const,
+          companion: zeroCompanion,
+          heading: "Kero's Pond",
+          counts: '0 blossom(s) · 0 saved seed(s)',
+        },
+        {
+          lang: 'en' as const,
+          companion: multiCompanion,
+          heading: "Kero's Pond",
+          counts: '24 blossom(s) · 128 saved seed(s)',
+        },
+      ];
+
+      for (const c of cases) {
+        await act(async () => {
+          root.render(
+            <KeroPond
+              companion={c.companion}
+              uiLanguage={c.lang}
+              reducedMotion
+              onFeedKero={() => {}}
+              onWaterPond={() => {}}
+              onOpenSign={() => {}}
+              onRemoveSavedSign={() => {}}
+              onOpenWardrobe={() => {}}
+            />
+          );
+        });
+
+        const heading = container.querySelector('h2')!;
+        const counts = heading.parentElement?.querySelector('p')!;
+        const textBlock = heading.parentElement!;
+
+        expect(heading.textContent).toBe(c.heading);
+        expect(counts.textContent).toBe(c.counts);
+        expect(heading.className).not.toContain('truncate');
+        expect(counts.className).not.toContain('truncate');
+        expect(textBlock.className).toContain('min-w-[min(100%,11rem)]');
+        expect(textBlock.className).toContain('basis-[min(100%,11rem)]');
+        expect(textBlock.className).toContain('max-w-full');
+        expect(textBlock.className).not.toContain('flex-1');
+        expect(textBlock.className).not.toContain('min-w-0');
+      }
+    });
+
+    it('opens KeroWardrobe inside #ks-portal-root/#ks-app-frame and restores focus to the wardrobe button on Escape', async () => {
+      localStorage.setItem('kerosign_onboarding_done_v1', '1');
+      let nextRafId = 1;
+      const rafMap = new Map<number, FrameRequestCallback>();
+      vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+        const id = nextRafId++;
+        rafMap.set(id, cb);
+        return id;
+      });
+      vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
+        rafMap.delete(id);
+      });
+      const flushRafs = async () => {
+        for (let i = 0; i < 4; i++) {
+          const batch = Array.from(rafMap.entries());
+          if (batch.length === 0) break;
+          rafMap.clear();
+          await act(async () => {
+            for (const [, cb] of batch) cb(performance.now());
+          });
+        }
+      };
+
+      await act(async () => {
+        root.render(<App />);
+      });
+
+      const profileTab = Array.from(
+        container.querySelectorAll<HTMLButtonElement>('nav button')
+      ).find((b) => b.textContent?.trim() === 'ฉัน')!;
+      await act(async () => {
+        profileTab.click();
+        await Promise.resolve();
+      });
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 80));
+      });
+
+      const wardrobeBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+        (b) => b.textContent?.includes('ตู้เสื้อผ้าเคโระ')
+      )!;
+      expect(wardrobeBtn).toBeDefined();
+
+      await act(async () => {
+        wardrobeBtn.focus();
+        wardrobeBtn.click();
+        await Promise.resolve();
+      });
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 120));
+      });
+      await flushRafs();
+
+      const frame = container.querySelector('#ks-app-frame')!;
+      const portalRoot = container.querySelector('#ks-portal-root')!;
+      const dialog = portalRoot.querySelector('[role="dialog"]');
+      expect(dialog).not.toBeNull();
+      expect(frame.contains(dialog!)).toBe(true);
+
+      await act(async () => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      });
+      await flushRafs();
+
+      expect(container.querySelector('[role="dialog"]')).toBeNull();
+      expect(document.activeElement).toBe(wardrobeBtn);
     });
   });
 });
