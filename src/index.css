@@ -97,6 +97,11 @@
   height: 100dvh;
 }
 
+.ks-storage-banner {
+  max-height: 36vh;
+  max-height: min(36dvh, 210px);
+}
+
 .ks-focus-ring:focus-visible,
 button:focus-visible,
 a:focus-visible,

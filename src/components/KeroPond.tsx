@@ -75,8 +75,11 @@ export const KeroPond: React.FC<KeroPondProps> = ({
   const clipId = `ks-pond-kero-${useId().replace(/:/g, '')}`;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const careRowRef = useRef<HTMLDivElement | null>(null);
 
   const [isWide, setIsWide] = useState<boolean>(false);
+  const [stackCareButtons, setStackCareButtons] = useState<boolean>(false);
+  const [compactCarePadding, setCompactCarePadding] = useState<boolean>(false);
   const [isInView, setIsInView] = useState<boolean>(true);
   const [docHidden, setDocHidden] = useState<boolean>(() =>
     typeof document !== 'undefined' ? document.hidden : false
@@ -107,17 +110,28 @@ export const KeroPond: React.FC<KeroPondProps> = ({
 
   const scenePaused = paused || !isInView || docHidden;
 
-  // Responsive viewBox: measure container width so the pond stays compact inside the 430px app frame
+  // Responsive viewBox and care-button wrapping measured against real available width & root font size
   useEffect(() => {
     const el = containerRef.current;
-    if (!el) return;
+    const careEl = careRowRef.current;
+    if (!el && !careEl) return;
     const measure = () => {
-      setIsWide(el.getBoundingClientRect().width >= 520);
+      if (el) {
+        setIsWide(el.getBoundingClientRect().width >= 520);
+      }
+      const careWidth = careEl?.getBoundingClientRect().width ?? el?.getBoundingClientRect().width ?? 0;
+      const rootPx =
+        typeof window !== 'undefined'
+          ? parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16
+          : 16;
+      setStackCareButtons(careWidth > 0 && careWidth < rootPx * 18);
+      setCompactCarePadding(careWidth > 0 && careWidth < rootPx * 12);
     };
     measure();
     if (typeof ResizeObserver !== 'undefined') {
       const ro = new ResizeObserver(measure);
-      ro.observe(el);
+      if (el) ro.observe(el);
+      if (careEl) ro.observe(careEl);
       return () => ro.disconnect();
     }
     window.addEventListener('resize', measure);
@@ -341,7 +355,7 @@ export const KeroPond: React.FC<KeroPondProps> = ({
   return (
     <section
       aria-label={copy.profile.pondTitle}
-      className="space-y-4 rounded-panel border-2 border-ks-border bg-ks-surface p-3.5"
+      className="space-y-4 rounded-panel border-2 border-ks-border bg-ks-surface p-[12px]"
     >
       <div className="flex flex-wrap items-start justify-between gap-2.5">
         <div className="min-w-0 flex-1">
@@ -699,14 +713,29 @@ export const KeroPond: React.FC<KeroPondProps> = ({
       </div>
 
       {/* Free Care Controls (No countdowns or penalties) */}
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2">
-        <ActionButton variant="secondary" onClick={handleFeed}>
-          <Cookie className="h-4 w-4 text-ks-reward-ink" aria-hidden="true" />
-          <span>{copy.profile.feedKero}</span>
+      <div
+        ref={careRowRef}
+        className={`grid gap-2 ${stackCareButtons ? 'grid-cols-1' : 'grid-cols-2'}`}
+      >
+        <ActionButton
+          variant="secondary"
+          className={compactCarePadding ? 'w-full px-[12px] py-[10px]' : 'w-full'}
+          onClick={handleFeed}
+        >
+          <Cookie className="h-[18px] w-[18px] shrink-0 text-ks-reward-ink" aria-hidden="true" />
+          <span className="min-w-0 break-words [overflow-wrap:anywhere] leading-snug">
+            {copy.profile.feedKero}
+          </span>
         </ActionButton>
-        <ActionButton variant="secondary" onClick={handleWater}>
-          <Droplets className="h-4 w-4 text-ks-primary-depth" aria-hidden="true" />
-          <span>{copy.profile.waterBlossom}</span>
+        <ActionButton
+          variant="secondary"
+          className={compactCarePadding ? 'w-full px-[12px] py-[10px]' : 'w-full'}
+          onClick={handleWater}
+        >
+          <Droplets className="h-[18px] w-[18px] shrink-0 text-ks-primary-depth" aria-hidden="true" />
+          <span className="min-w-0 break-words [overflow-wrap:anywhere] leading-snug">
+            {copy.profile.waterBlossom}
+          </span>
         </ActionButton>
       </div>
 

@@ -1892,13 +1892,13 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
 
   // Main Learn Workspace
   return (
-    <div className="mx-auto flex w-full flex-col gap-4 px-3.5 pt-4 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))]">
+    <div className="mx-auto flex w-full flex-col gap-4 px-[12px] pt-4 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))]">
       {/* Top Track & Daily Goal Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-panel border-2 border-ks-border bg-ks-surface px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-panel border-2 border-ks-border bg-ks-surface px-[12px] py-[10px]">
         <div
           role="group"
           aria-label={copy.systems.switchGroupLabel}
-          className="inline-flex rounded-control border-2 border-ks-border bg-ks-surface-subtle p-1"
+          className="inline-flex max-w-full flex-wrap rounded-control border-2 border-ks-border bg-ks-surface-subtle p-[4px]"
         >
           <button
             type="button"
@@ -1907,7 +1907,7 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
               playTap();
               onChangeSignSystem('thsl');
             }}
-            className={`ks-focus-ring min-h-[44px] rounded-[8px] px-3 text-sm font-bold transition-colors ${
+            className={`ks-focus-ring max-w-full min-h-[44px] rounded-[8px] px-[12px] text-sm font-bold whitespace-normal break-words transition-colors ${
               signSystem === 'thsl'
                 ? 'bg-ks-primary text-ks-primary-ink'
                 : 'text-ks-ink-secondary hover:bg-white/60'
@@ -1922,7 +1922,7 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
               playTap();
               onChangeSignSystem('isl');
             }}
-            className={`ks-focus-ring min-h-[44px] rounded-[8px] px-3 text-sm font-bold transition-colors ${
+            className={`ks-focus-ring max-w-full min-h-[44px] rounded-[8px] px-[12px] text-sm font-bold whitespace-normal break-words transition-colors ${
               signSystem === 'isl'
                 ? 'bg-ks-primary text-ks-primary-ink'
                 : 'text-ks-ink-secondary hover:bg-white/60'
@@ -1932,12 +1932,12 @@ export const DuoLearnView: React.FC<DuoLearnViewProps> = ({
           </button>
         </div>
 
-        <div className="flex items-center gap-3">
-          <div className="text-right">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <div className="min-w-0 text-left">
             <div className="text-sm font-bold text-ks-ink tabular-nums">
               {copy.learn.goalLabel(doneMinutes, dailyGoalMinutes)}
             </div>
-            <div className="mt-1 h-2 w-28 overflow-hidden rounded-full bg-ks-border">
+            <div className="mt-1 h-2 w-[112px] max-w-full overflow-hidden rounded-full bg-ks-border">
               <div
                 className="h-full rounded-full bg-ks-primary-depth"
                 style={{ width: `${goalRatio}%` }}

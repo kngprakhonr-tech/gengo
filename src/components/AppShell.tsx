@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { AlertTriangle, BookOpen, Camera, Home, RotateCcw, User } from 'lucide-react';
 import { UiLanguage } from '../types/sign';
 import { getUiCopy } from '../utils/i18n';
@@ -8,6 +8,7 @@ export type AppDestination = 'learn' | 'camera' | 'dictionary' | 'profile';
 export interface StorageWarningBannerState {
   kind: 'conflict' | 'quota' | 'denied' | 'future-schema' | 'malformed';
   message: string;
+  summary?: string;
 }
 
 interface AppShellProps {
@@ -45,6 +46,14 @@ export const AppShell: React.FC<AppShellProps> = ({
   const isEn = uiLanguage === 'en';
   const showBanner = Boolean(storageBanner || storageWarning);
   const bannerMessage = storageBanner?.message ?? copy.common.storageWarning;
+  const bannerKind = storageBanner?.kind ?? 'generic';
+  const bannerSummary = storageBanner?.summary;
+  const hasCollapsibleDetails = Boolean(bannerSummary && bannerSummary !== bannerMessage);
+  const [bannerCollapsed, setBannerCollapsed] = useState<boolean>(false);
+
+  useEffect(() => {
+    setBannerCollapsed(false);
+  }, [bannerKind]);
 
   const navItems: {
     id: AppDestination;
@@ -111,36 +120,43 @@ export const AppShell: React.FC<AppShellProps> = ({
       <div className="order-1 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {showBanner && (
           <div
-            role="status"
-            data-storage-warning={storageBanner?.kind ?? 'generic'}
-            className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b-2 border-ks-correction-depth bg-ks-correction-soft px-3 py-2 text-xs font-semibold text-ks-correction-ink"
+            role="region"
+            aria-label={isEn ? 'Storage status notice' : 'แจ้งเตือนสถานะการจัดเก็บข้อมูล'}
+            tabIndex={0}
+            data-storage-warning={bannerKind}
+            className="ks-focus-ring ks-storage-banner flex shrink-0 flex-col gap-[8px] overflow-y-auto overscroll-contain border-b-2 border-ks-correction-depth bg-ks-correction-soft px-[12px] py-[8px] text-xs font-semibold text-ks-correction-ink"
           >
-            <div className="flex min-w-0 flex-1 items-start gap-2">
+            <div className="flex w-full min-w-0 items-start gap-[8px]">
               <AlertTriangle className="mt-0.5 h-[16px] w-[16px] shrink-0" aria-hidden="true" />
-              <span className="min-w-0 break-words leading-snug">{bannerMessage}</span>
+              <p
+                role="status"
+                className="min-w-0 flex-1 break-words [overflow-wrap:anywhere] leading-snug"
+              >
+                {bannerCollapsed && bannerSummary ? bannerSummary : bannerMessage}
+              </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex w-full flex-wrap items-center gap-[6px]">
               {storageBanner?.kind === 'conflict' && onResolveStorageConflict ? (
                 <>
                   <button
                     type="button"
                     onClick={() => onResolveStorageConflict('load-saved')}
-                    className="ks-focus-ring inline-flex min-h-[44px] items-center rounded-control border-2 border-ks-correction-depth bg-white px-2.5 py-1 text-xs font-bold text-ks-ink hover:bg-ks-surface-subtle"
+                    className="ks-focus-ring inline-flex max-w-full min-h-[44px] items-center rounded-control border-2 border-ks-correction-depth bg-white px-[10px] py-[6px] text-left text-xs font-bold text-ks-ink whitespace-normal break-words [overflow-wrap:anywhere] hover:bg-ks-surface-subtle"
                   >
                     {isEn ? 'Use saved data' : 'ใช้ข้อมูลที่บันทึกไว้'}
                   </button>
                   <button
                     type="button"
                     onClick={() => onResolveStorageConflict('keep-session')}
-                    className="ks-focus-ring inline-flex min-h-[44px] items-center rounded-control border-2 border-ks-primary-depth bg-ks-primary px-2.5 py-1 text-xs font-bold text-ks-primary-ink hover:bg-ks-primary-hover"
+                    className="ks-focus-ring inline-flex max-w-full min-h-[44px] items-center rounded-control border-2 border-ks-primary-depth bg-ks-primary px-[10px] py-[6px] text-left text-xs font-bold text-ks-primary-ink whitespace-normal break-words [overflow-wrap:anywhere] hover:bg-ks-primary-hover"
                   >
                     {isEn ? 'Keep this session' : 'เก็บข้อมูลรอบนี้'}
                   </button>
                   <button
                     type="button"
                     onClick={() => onResolveStorageConflict('stay-memory')}
-                    className="ks-focus-ring inline-flex min-h-[44px] items-center rounded-control border border-ks-correction-depth bg-ks-correction-soft px-2.5 py-1 text-xs font-bold text-ks-correction-ink hover:bg-white/70"
+                    className="ks-focus-ring inline-flex max-w-full min-h-[44px] items-center rounded-control border border-ks-correction-depth bg-ks-correction-soft px-[10px] py-[6px] text-left text-xs font-bold text-ks-correction-ink whitespace-normal break-words [overflow-wrap:anywhere] hover:bg-white/70"
                   >
                     {isEn ? 'Stay temporary' : 'ใช้ชั่วคราวต่อ'}
                   </button>
@@ -150,12 +166,29 @@ export const AppShell: React.FC<AppShellProps> = ({
                   <button
                     type="button"
                     onClick={onRetryStorage}
-                    className="ks-focus-ring inline-flex min-h-[44px] items-center gap-1 rounded-control border-2 border-ks-correction-depth bg-white px-2.5 py-1 text-xs font-bold text-ks-ink hover:bg-ks-surface-subtle"
+                    className="ks-focus-ring inline-flex max-w-full min-h-[44px] items-center gap-1 rounded-control border-2 border-ks-correction-depth bg-white px-[10px] py-[6px] text-left text-xs font-bold text-ks-ink whitespace-normal break-words [overflow-wrap:anywhere] hover:bg-ks-surface-subtle"
                   >
                     <RotateCcw className="h-[14px] w-[14px] shrink-0" aria-hidden="true" />
                     <span>{copy.common.retry}</span>
                   </button>
                 )
+              )}
+
+              {hasCollapsibleDetails && (
+                <button
+                  type="button"
+                  aria-expanded={!bannerCollapsed}
+                  onClick={() => setBannerCollapsed((prev) => !prev)}
+                  className="ks-focus-ring inline-flex max-w-full min-h-[44px] items-center rounded-control border border-ks-correction-depth bg-white/80 px-[10px] py-[6px] text-left text-xs font-bold text-ks-correction-ink whitespace-normal break-words [overflow-wrap:anywhere] hover:bg-white"
+                >
+                  {bannerCollapsed
+                    ? isEn
+                      ? 'Details'
+                      : 'ดูรายละเอียด'
+                    : isEn
+                      ? 'Collapse'
+                      : 'ย่อข้อความ'}
+                </button>
               )}
             </div>
           </div>

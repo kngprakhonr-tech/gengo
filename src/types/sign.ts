@@ -28,6 +28,7 @@ export interface PracticeLaunchContext {
   returnTarget: ReturnTarget;
   launchNonce?: number;
   lessonReturn?: LessonReturnContext;
+  dictionaryReturnSignId?: string;
 }
 
 export type ScreenId =

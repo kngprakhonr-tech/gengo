@@ -140,9 +140,9 @@ export const DuoProfileView: React.FC<DuoProfileViewProps> = ({
     xp === 40 && gems === 50 && completedLessons.length === 0 && claimedQuests.length === 0;
 
   return (
-    <div className="mx-auto flex w-full flex-col gap-4 px-3.5 pt-4 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))]">
+    <div className="mx-auto flex w-full flex-col gap-4 px-[12px] pt-4 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))]">
       {/* Header Row */}
-      <header className="flex flex-wrap items-start justify-between gap-3 rounded-panel border-2 border-ks-border bg-ks-surface p-3.5">
+      <header className="flex flex-wrap items-start justify-between gap-3 rounded-panel border-2 border-ks-border bg-ks-surface p-[12px]">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
           <div className="flex h-[56px] w-[56px] shrink-0 items-center justify-center rounded-panel border-2 border-ks-border bg-ks-primary-soft">
             <FrogSticker

@@ -733,4 +733,436 @@ describe('Phase 1 stability, large text, dictionary lookup, and contextual navig
       expect(shell?.inert).toBe(true);
     });
   });
+
+  describe('Phase 1 corrective regression tests (review-a33b0ee)', () => {
+    const seedTwoProfiles = () => {
+      const store: Record<string, string> = {
+        kerosign_onboarding_done_v1: '1',
+        [USER_KEY]: JSON.stringify({
+          id: 'demo2',
+          name: 'Profile B',
+          email: '',
+          avatar: 'peace',
+          isGuest: false,
+        }),
+        [companionStorageKey('guest')]: JSON.stringify({
+          version: 1,
+          saved: ['thsl:hello'],
+        }),
+        [companionStorageKey('demo2')]: JSON.stringify({
+          version: 1,
+          saved: ['thsl:thank-you'],
+        }),
+      };
+      return store;
+    };
+
+    const installSelectiveStorageMock = (
+      store: Record<string, string>,
+      shouldBlockRead: (key: string) => boolean,
+      shouldBlockWrite: () => boolean = () => false
+    ) => {
+      vi.spyOn(Storage.prototype, 'getItem').mockImplementation((key: string) => {
+        if (shouldBlockRead(key)) {
+          throw new DOMException('blocked', 'SecurityError');
+        }
+        return Object.prototype.hasOwnProperty.call(store, key) ? store[key] : null;
+      });
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation((key: string, val: string) => {
+        if (shouldBlockWrite()) {
+          throw new DOMException('blocked', 'SecurityError');
+        }
+        store[key] = val;
+      });
+    };
+
+    const clickNavTab = async (label: string) => {
+      const btn = Array.from(container.querySelectorAll<HTMLButtonElement>('nav button')).find(
+        (b) => b.textContent?.trim() === label
+      );
+      expect(btn).toBeDefined();
+      await act(async () => {
+        btn!.click();
+      });
+    };
+
+    const clickButtonContaining = async (text: string, scope: ParentNode = document) => {
+      const btn = Array.from(scope.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+        b.textContent?.includes(text)
+      );
+      expect(btn).toBeDefined();
+      await act(async () => {
+        btn!.click();
+      });
+    };
+
+    it('recovers Profile B from blocked user-only read with ONLY ขอบคุณ, persists น้ำ to demo2, keeps guest unchanged, and survives reload', async () => {
+      const store = seedTwoProfiles();
+      let blockUser = true;
+      installSelectiveStorageMock(store, (k) => blockUser && k === USER_KEY);
+
+      await act(async () => {
+        root.render(<App />);
+      });
+
+      // While user identity is blocked, warning is visible and guest's สวัสดี must NOT leak
+      expect(container.querySelector('[data-storage-warning]')).not.toBeNull();
+      await clickNavTab('ค้นคำ');
+      await clickButtonContaining('บันทึกไว้', container);
+      expect(container.textContent).not.toContain('สวัสดี\n');
+      expect(container.querySelector('main')?.textContent).not.toContain('สวัสดี');
+
+      // Unblock user key and click Retry (first button in warning banner)
+      blockUser = false;
+      const retryBtn = container.querySelector<HTMLButtonElement>('[data-storage-warning] button')!;
+      await act(async () => {
+        retryBtn.click();
+      });
+
+      // Profile B must display ONLY ขอบคุณ after recovery
+      expect(container.querySelector('[data-storage-warning]')).toBeNull();
+      const mainAfterRecover = container.querySelector('main')?.textContent ?? '';
+      expect(mainAfterRecover).toContain('ขอบคุณ');
+      expect(mainAfterRecover).not.toContain('สวัสดี');
+
+      await clickNavTab('ฉัน');
+      expect(container.querySelector('main h1')?.textContent).toBe('Profile B');
+
+      // Save น้ำ in Dictionary — must persist directly to demo2 while guest stays untouched
+      await clickNavTab('ค้นคำ');
+      await clickButtonContaining('ทั้งหมด (60)', container);
+      const searchInput = container.querySelector<HTMLInputElement>('#ks-dict-search')!;
+      await act(async () => {
+        const setter = Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          'value'
+        )?.set;
+        setter?.call(searchInput, 'น้ำ');
+        searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await clickButtonContaining('น้ำ', container.querySelector('main')!);
+      await clickButtonContaining('บันทึกคำนี้', document.querySelector('[role="dialog"]')!);
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      expect(JSON.parse(store[companionStorageKey('demo2')]).saved).toEqual([
+        'thsl:water',
+        'thsl:thank-you',
+      ]);
+      expect(JSON.parse(store[companionStorageKey('guest')]).saved).toEqual(['thsl:hello']);
+
+      // Simulate full reload by unmounting and remounting fresh App
+      await act(async () => {
+        root.unmount();
+      });
+      root = createRoot(container);
+      await act(async () => {
+        root.render(<App />);
+      });
+      await clickNavTab('ฉัน');
+      expect(container.querySelector('main h1')?.textContent).toBe('Profile B');
+      await clickNavTab('ค้นคำ');
+      await clickButtonContaining('บันทึกไว้', container);
+      const reloadedText = container.querySelector('main')?.textContent ?? '';
+      expect(reloadedText).toContain('น้ำ');
+      expect(reloadedText).toContain('ขอบคุณ');
+    });
+
+    it('recovers Profile B and ขอบคุณ cleanly when all reads are denied then unblocked', async () => {
+      const store = seedTwoProfiles();
+      let blockAll = true;
+      installSelectiveStorageMock(store, () => blockAll);
+
+      await act(async () => {
+        root.render(<App />);
+      });
+      expect(container.querySelector('[data-storage-warning="denied"]')).not.toBeNull();
+
+      blockAll = false;
+      const retryBtn = container.querySelector<HTMLButtonElement>('[data-storage-warning] button')!;
+      await act(async () => {
+        retryBtn.click();
+      });
+
+      expect(container.querySelector('[data-storage-warning]')).toBeNull();
+      await clickNavTab('ฉัน');
+      expect(container.querySelector('main h1')?.textContent).toBe('Profile B');
+      await clickNavTab('ค้นคำ');
+      await clickButtonContaining('บันทึกไว้', container);
+      const mainText = container.querySelector('main')?.textContent ?? '';
+      expect(mainText).toContain('ขอบคุณ');
+      expect(mainText).not.toContain('สวัสดี');
+    });
+
+    it('keeps temporary warning and protects both companion records when user recovers but companion:demo2 stays denied', async () => {
+      const store = seedTwoProfiles();
+      let blockUser = true;
+      const blockDemo2Companion = true;
+      installSelectiveStorageMock(
+        store,
+        (k) =>
+          (blockUser && k === USER_KEY) ||
+          (blockDemo2Companion && k === companionStorageKey('demo2'))
+      );
+
+      await act(async () => {
+        root.render(<App />);
+      });
+
+      blockUser = false;
+      const retryBtn = container.querySelector<HTMLButtonElement>('[data-storage-warning] button')!;
+      await act(async () => {
+        retryBtn.click();
+      });
+
+      // Profile B recovered, warning remains visible (temporary status), guest's สวัสดี not leaked
+      await clickNavTab('ฉัน');
+      expect(container.querySelector('main h1')?.textContent).toBe('Profile B');
+      expect(container.querySelector('[data-storage-warning]')).not.toBeNull();
+
+      await clickNavTab('ค้นคำ');
+      await clickButtonContaining('บันทึกไว้', container);
+      expect(container.querySelector('main')?.textContent).not.toContain('สวัสดี');
+
+      // Saving น้ำ in memory must NOT overwrite either companion record on disk
+      await clickButtonContaining('ทั้งหมด (60)', container);
+      await clickButtonContaining('สวัสดี', container.querySelector('main')!);
+      await clickButtonContaining('บันทึกคำนี้', document.querySelector('[role="dialog"]')!);
+      expect(JSON.parse(store[companionStorageKey('demo2')]).saved).toEqual(['thsl:thank-you']);
+      expect(JSON.parse(store[companionStorageKey('guest')]).saved).toEqual(['thsl:hello']);
+    });
+
+    it('handles rapid consecutive retry clicks without owner mismatch or duplicate writes', async () => {
+      const store = seedTwoProfiles();
+      let blockUser = true;
+      installSelectiveStorageMock(store, (k) => blockUser && k === USER_KEY);
+      const setSpy = vi.spyOn(Storage.prototype, 'setItem');
+
+      await act(async () => {
+        root.render(<App />);
+      });
+
+      blockUser = false;
+      const retryBtn = container.querySelector<HTMLButtonElement>('[data-storage-warning] button')!;
+      await act(async () => {
+        retryBtn.click();
+        retryBtn.click();
+        retryBtn.click();
+      });
+
+      expect(container.querySelector('[data-storage-warning]')).toBeNull();
+      expect(setSpy).not.toHaveBeenCalled();
+      await clickNavTab('ฉัน');
+      expect(container.querySelector('main h1')?.textContent).toBe('Profile B');
+      await clickNavTab('ค้นคำ');
+      await clickButtonContaining('บันทึกไว้', container);
+      expect(container.querySelector('main')?.textContent).toContain('ขอบคุณ');
+      expect(container.querySelector('main')?.textContent).not.toContain('สวัสดี');
+    });
+
+    it('surfaces conflict for dirty guest edits and handles load-saved, keep-session, and stay-memory safely', async () => {
+      const makeDirtyGuestScenario = async () => {
+        const store = seedTwoProfiles();
+        let blockUser = true;
+        installSelectiveStorageMock(store, (k) => blockUser && k === USER_KEY);
+
+        await act(async () => {
+          root.unmount();
+        });
+        root = createRoot(container);
+        await act(async () => {
+          root.render(<App />);
+        });
+
+        // Create a dirty temporary companion edit while user identity is unknown (provisional guest)
+        await clickNavTab('ค้นคำ');
+        await clickButtonContaining('สวัสดี', container.querySelector('main')!);
+        await clickButtonContaining('บันทึกคำนี้', document.querySelector('[role="dialog"]')!);
+        await act(async () => {
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        });
+
+        // Now unblock user key and retry -> must surface conflict, never assign guest edit to demo2
+        blockUser = false;
+        const retryBtn = container.querySelector<HTMLButtonElement>('[data-storage-warning] button')!;
+        await act(async () => {
+          retryBtn.click();
+        });
+        expect(container.querySelector('[data-storage-warning="conflict"]')).not.toBeNull();
+        expect(JSON.parse(store[companionStorageKey('demo2')]).saved).toEqual(['thsl:thank-you']);
+        return store;
+      };
+
+      // Case A: load-saved switches cleanly to demo2 with ONLY ขอบคุณ
+      const storeA = await makeDirtyGuestScenario();
+      await clickButtonContaining('ใช้ข้อมูลที่บันทึกไว้', container);
+      expect(container.querySelector('[data-storage-warning]')).toBeNull();
+      await clickNavTab('ฉัน');
+      expect(container.querySelector('main h1')?.textContent).toBe('Profile B');
+      await clickNavTab('ค้นคำ');
+      await clickButtonContaining('บันทึกไว้', container);
+      expect(container.querySelector('main')?.textContent).toContain('ขอบคุณ');
+      expect(container.querySelector('main')?.textContent).not.toContain('สวัสดี');
+      expect(JSON.parse(storeA[companionStorageKey('guest')]).saved).toEqual(['thsl:hello']);
+
+      // Case B: keep-session keeps guest edits under guest — demo2 remains strictly untouched
+      vi.restoreAllMocks();
+      const storeB = await makeDirtyGuestScenario();
+      await clickButtonContaining('เก็บข้อมูลรอบนี้', container);
+      expect(JSON.parse(storeB[companionStorageKey('demo2')]).saved).toEqual(['thsl:thank-you']);
+
+      // Case C: stay-memory keeps temporary warning and leaves both records untouched
+      vi.restoreAllMocks();
+      const storeC = await makeDirtyGuestScenario();
+      await clickButtonContaining('ใช้ชั่วคราวต่อ', container);
+      expect(container.querySelector('[data-storage-warning="denied"]')).not.toBeNull();
+      expect(JSON.parse(storeC[companionStorageKey('demo2')]).saved).toEqual(['thsl:thank-you']);
+      expect(JSON.parse(storeC[companionStorageKey('guest')]).saved).toEqual(['thsl:hello']);
+    });
+
+    it('renders keyboard-scrollable flex-col storage banner with Retry first and working collapse toggle', async () => {
+      vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+        throw new DOMException('blocked', 'SecurityError');
+      });
+
+      await act(async () => {
+        root.render(<App />);
+      });
+
+      const banner = container.querySelector<HTMLElement>('[data-storage-warning]')!;
+      expect(banner).not.toBeNull();
+      expect(banner.getAttribute('role')).toBe('region');
+      expect(banner.tabIndex).toBe(0);
+      expect(banner.className).toContain('flex-col');
+      expect(banner.className).toContain('ks-storage-banner');
+
+      const buttons = Array.from(banner.querySelectorAll('button'));
+      expect(buttons[0].textContent).toContain('ลองอีกครั้ง');
+
+      const toggleBtn = buttons.find((b) => b.hasAttribute('aria-expanded'))!;
+      expect(toggleBtn).toBeDefined();
+      expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
+
+      await act(async () => {
+        toggleBtn.click();
+      });
+      expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+      expect(banner.textContent).toContain('เก็บชั่วคราว');
+      expect(banner.querySelector('button')?.textContent).toContain('ลองอีกครั้ง');
+    });
+
+    it('restores focus to the previously selected dictionary word button after returning from Practice (with and without query)', async () => {
+      localStorage.setItem('kerosign_onboarding_done_v1', '1');
+      const rafQueue: FrameRequestCallback[] = [];
+      let nextId = 1;
+      const rafMap = new Map<number, FrameRequestCallback>();
+      vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+        const id = nextId++;
+        rafMap.set(id, cb);
+        rafQueue.push(cb);
+        return id;
+      });
+      vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
+        rafMap.delete(id);
+      });
+      const flushRafs = async () => {
+        for (let i = 0; i < 4; i++) {
+          const batch = Array.from(rafMap.entries());
+          if (batch.length === 0) break;
+          rafMap.clear();
+          await act(async () => {
+            for (const [, cb] of batch) cb(performance.now());
+          });
+        }
+      };
+
+      await act(async () => {
+        root.render(<App />);
+      });
+      await clickNavTab('ค้นคำ');
+
+      // Subtest 1: with query 'ขอบคุณ'
+      const searchInput = container.querySelector<HTMLInputElement>('#ks-dict-search')!;
+      await act(async () => {
+        const setter = Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          'value'
+        )?.set;
+        setter?.call(searchInput, 'ขอบคุณ');
+        searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await clickButtonContaining('ขอบคุณ', container.querySelector('main')!);
+      await clickButtonContaining('ฝึกท่านี้ในกระจก', document.querySelector('[role="dialog"]')!);
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 80));
+      });
+      await flushRafs();
+
+      await clickButtonContaining('ค้นคำ', container.querySelector('main header')!);
+      await flushRafs();
+
+      const activeWithQuery = document.activeElement as HTMLElement | null;
+      expect(activeWithQuery?.tagName).toBe('BUTTON');
+      expect(activeWithQuery?.textContent).toContain('ขอบคุณ');
+      expect(container.querySelector<HTMLInputElement>('#ks-dict-search')?.value).toBe('ขอบคุณ');
+
+      // Subtest 2: without query ''
+      const clearBtn = container.querySelector<HTMLButtonElement>(
+        'button[aria-label="ล้างคำค้นหา"]'
+      )!;
+      await act(async () => {
+        clearBtn.click();
+      });
+      await clickButtonContaining('ขอบคุณ', container.querySelector('main')!);
+      await clickButtonContaining('ฝึกท่านี้ในกระจก', document.querySelector('[role="dialog"]')!);
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 80));
+      });
+      await flushRafs();
+
+      await clickButtonContaining('ค้นคำ', container.querySelector('main header')!);
+      await flushRafs();
+
+      const activeNoQuery = document.activeElement as HTMLElement | null;
+      expect(activeNoQuery?.tagName).toBe('BUTTON');
+      expect(activeNoQuery?.textContent).toContain('ขอบคุณ');
+      expect(container.querySelector<HTMLInputElement>('#ks-dict-search')?.value).toBe('');
+    });
+
+    it('provides stacked compare systems access inside 430px mobile frame with explicit pending-review notice', async () => {
+      localStorage.setItem('kerosign_onboarding_done_v1', '1');
+      await act(async () => {
+        root.render(<App />);
+      });
+      await clickNavTab('ค้นคำ');
+      await clickButtonContaining('สวัสดี', container.querySelector('main')!);
+
+      const dialog = document.querySelector('[role="dialog"]')!;
+      const compareBtn = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find(
+        (b) => b.textContent?.includes('เทียบระบบภาษามือ')
+      )!;
+      expect(compareBtn).toBeDefined();
+      expect(compareBtn.getAttribute('aria-pressed')).toBe('false');
+
+      await act(async () => {
+        compareBtn.click();
+      });
+      expect(compareBtn.getAttribute('aria-pressed')).toBe('true');
+      expect(dialog.textContent).toContain('ภาษามือไทย (ThSL)');
+      expect(dialog.textContent).toContain('ชุดคำอธิบาย (รอตรวจทาน)');
+      expect(dialog.textContent).toContain(
+        'ชุดคำนี้ยังไม่ผ่านการตรวจทานว่าเป็น International Sign หรือ ASL'
+      );
+
+      // Clicking single-system tab exits compare cleanly
+      const thTab = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button[role="tab"]')).find(
+        (b) => b.textContent?.trim() === 'ไทย'
+      )!;
+      await act(async () => {
+        thTab.click();
+      });
+      expect(compareBtn.getAttribute('aria-pressed')).toBe('false');
+    });
+  });
 });

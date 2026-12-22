@@ -62,7 +62,7 @@ export const ActionButton = React.forwardRef<HTMLButtonElement, ActionButtonProp
           }
           onClick?.(e);
         }}
-        className={`ks-focus-ring inline-flex items-center justify-center gap-2 select-none disabled:cursor-not-allowed disabled:opacity-50 ${
+        className={`ks-focus-ring inline-flex max-w-full min-w-0 flex-wrap items-center justify-center gap-2 whitespace-normal break-words [overflow-wrap:anywhere] text-center select-none disabled:cursor-not-allowed disabled:opacity-50 ${
           VARIANT_CLASSES[variant]
         } ${SIZE_CLASSES[size]} ${fullWidth ? 'w-full' : ''} ${className}`}
         {...rest}

@@ -57,6 +57,8 @@ interface DuoDictionaryViewProps {
   onChangeFilterState: React.Dispatch<React.SetStateAction<DictionaryFilterState>>;
   onToggleSaveSign: (system: SignSystem, signId: string) => void;
   onPracticeInCamera: (signId: string, speed: PlaybackSpeed, system: SignSystem) => void;
+  pendingDictionaryReturn?: { signId: string; nonce: number } | null;
+  onConsumeDictionaryReturn?: () => void;
 }
 
 export const DuoDictionaryView: React.FC<DuoDictionaryViewProps> = ({
@@ -70,19 +72,26 @@ export const DuoDictionaryView: React.FC<DuoDictionaryViewProps> = ({
   onChangeFilterState,
   onToggleSaveSign,
   onPracticeInCamera,
+  pendingDictionaryReturn = null,
+  onConsumeDictionaryReturn,
 }) => {
   const copy = getUiCopy(uiLanguage);
   const { query, category, scope, videoOnly, selectedId } = filterState;
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const catWrapperRef = useRef<HTMLDivElement | null>(null);
   const categoryScrollRef = useRef<HTMLDivElement | null>(null);
   const wordButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const lastClosedWordIdRef = useRef<string | null>(null);
   const lastHandledDetailNonceRef = useRef<number>(filterState.detailOpenNonce ?? 0);
+  const lastHandledReturnNonceRef = useRef<number>(0);
+  const onConsumeDictionaryReturnRef = useRef(onConsumeDictionaryReturn);
+  onConsumeDictionaryReturnRef.current = onConsumeDictionaryReturn;
   const wasCanSplitRef = useRef<boolean>(false);
 
   const [canSplit, setCanSplit] = useState<boolean>(false);
+  const [wrapCategories, setWrapCategories] = useState<boolean>(false);
   const [canScrollCatLeft, setCanScrollCatLeft] = useState<boolean>(false);
   const [canScrollCatRight, setCanScrollCatRight] = useState<boolean>(false);
   const [sheetOpen, setSheetOpen] = useState<boolean>(false);
@@ -101,19 +110,27 @@ export const DuoDictionaryView: React.FC<DuoDictionaryViewProps> = ({
     setCanScrollCatRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
   }, []);
 
-  // Split only when container width cleanly sustains list >= 240 and detail >= 320 + gap
+  // Split only when container width cleanly sustains list >= 240 and detail >= 320 + gap;
+  // wrap category chips cleanly when available width cannot hold scrollable chip + arrow buttons at current text scale
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
     const measure = () => {
       const w = el.getBoundingClientRect().width;
       setCanSplit(w >= 584);
+      const availableW = catWrapperRef.current?.clientWidth || w;
+      const rootPx =
+        typeof window !== 'undefined'
+          ? parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16
+          : 16;
+      setWrapCategories(availableW > 0 && availableW < 104 + Math.ceil(rootPx * 13.5));
       updateCategoryScrollState();
     };
     measure();
     if (typeof ResizeObserver !== 'undefined') {
       const ro = new ResizeObserver(measure);
       ro.observe(el);
+      if (catWrapperRef.current) ro.observe(catWrapperRef.current);
       if (categoryScrollRef.current) ro.observe(categoryScrollRef.current);
       return () => ro.disconnect();
     }
@@ -123,7 +140,7 @@ export const DuoDictionaryView: React.FC<DuoDictionaryViewProps> = ({
 
   useEffect(() => {
     updateCategoryScrollState();
-  }, [uiLanguage, updateCategoryScrollState]);
+  }, [uiLanguage, wrapCategories, updateCategoryScrollState]);
 
   // Close sheet cleanly when rotating from narrow stacked view to wide split view
   useEffect(() => {
@@ -147,6 +164,43 @@ export const DuoDictionaryView: React.FC<DuoDictionaryViewProps> = ({
       }
     }
   }, [filterState.detailOpenNonce, selectedId, canSplit]);
+
+  // Restore focus to the previously selected word button (or search input) after returning from Practice.
+  // Runs in raf2 so it executes cleanly after TabMountNotifier's raf1 scroll restore and stays StrictMode-safe.
+  useEffect(() => {
+    if (
+      !pendingDictionaryReturn ||
+      pendingDictionaryReturn.nonce <= 0 ||
+      lastHandledReturnNonceRef.current === pendingDictionaryReturn.nonce
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    let raf2 = 0;
+    const raf1 = window.requestAnimationFrame(() => {
+      if (cancelled) return;
+      raf2 = window.requestAnimationFrame(() => {
+        if (cancelled) return;
+        const target =
+          wordButtonRefs.current[pendingDictionaryReturn.signId] ?? searchInputRef.current;
+        if (target && target.isConnected) {
+          if (typeof target.scrollIntoView === 'function') {
+            target.scrollIntoView({ block: 'nearest' });
+          }
+          target.focus({ preventScroll: true });
+        }
+        lastHandledReturnNonceRef.current = pendingDictionaryReturn.nonce;
+        onConsumeDictionaryReturnRef.current?.();
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(raf1);
+      if (raf2) window.cancelAnimationFrame(raf2);
+    };
+  }, [pendingDictionaryReturn]);
 
   const result = useMemo(
     () =>
@@ -327,6 +381,7 @@ export const DuoDictionaryView: React.FC<DuoDictionaryViewProps> = ({
               aria-selected={detailLang === 'thsl'}
               onClick={() => {
                 playTap();
+                setShowCompare(false);
                 setDetailLang('thsl');
               }}
               className={`ks-focus-ring min-h-[44px] rounded-[8px] px-3 text-xs font-bold ${
@@ -343,6 +398,7 @@ export const DuoDictionaryView: React.FC<DuoDictionaryViewProps> = ({
               aria-selected={detailLang === 'isl'}
               onClick={() => {
                 playTap();
+                setShowCompare(false);
                 setDetailLang('isl');
               }}
               className={`ks-focus-ring min-h-[44px] rounded-[8px] px-3 text-xs font-bold ${
@@ -355,28 +411,26 @@ export const DuoDictionaryView: React.FC<DuoDictionaryViewProps> = ({
             </button>
           </div>
 
-          {canSplit && (
-            <button
-              type="button"
-              aria-pressed={showCompare}
-              onClick={() => {
-                playTap();
-                setShowCompare((v) => !v);
-              }}
-              className={`ks-focus-ring inline-flex min-h-[44px] items-center gap-1.5 rounded-control border-2 px-3 py-1.5 text-xs font-bold ${
-                showCompare
-                  ? 'border-ks-primary-depth bg-ks-primary-soft text-ks-ink'
-                  : 'border-ks-border bg-white text-ks-ink-secondary'
-              }`}
-            >
-              <GitCompare className="h-4 w-4" aria-hidden="true" />
-              <span>{copy.dictionary.compareSystems}</span>
-            </button>
-          )}
+          <button
+            type="button"
+            aria-pressed={showCompare}
+            onClick={() => {
+              playTap();
+              setShowCompare((v) => !v);
+            }}
+            className={`ks-focus-ring inline-flex max-w-full min-h-[44px] items-center gap-1.5 rounded-control border-2 px-3 py-1.5 text-left text-xs font-bold whitespace-normal break-words ${
+              showCompare
+                ? 'border-ks-primary-depth bg-ks-primary-soft text-ks-ink'
+                : 'border-ks-border bg-white text-ks-ink-secondary'
+            }`}
+          >
+            <GitCompare className="h-[16px] w-[16px] shrink-0" aria-hidden="true" />
+            <span>{copy.dictionary.compareSystems}</span>
+          </button>
         </div>
 
-        {/* Either side-by-side comparison on split tablet, or single SignStage (tab switch unmounts previous video cleanly) */}
-        {showCompare && canSplit ? (
+        {/* Stacked vertical comparison inside 430px mobile frame, or single SignStage (tab switch unmounts previous video cleanly) */}
+        {showCompare ? (
           <div className="grid grid-cols-1 gap-3">
             <div className="rounded-control border border-ks-border bg-ks-canvas p-3">
               <div className="mb-2 text-xs font-bold text-ks-ink-secondary">
@@ -393,8 +447,13 @@ export const DuoDictionaryView: React.FC<DuoDictionaryViewProps> = ({
               />
             </div>
             <div className="rounded-control border border-ks-border bg-ks-canvas p-3">
-              <div className="mb-2 text-xs font-bold text-ks-ink-secondary">
-                {copy.systems.islFull}
+              <div className="mb-2 flex flex-wrap items-center gap-1.5">
+                <span className="text-xs font-bold text-ks-ink-secondary">
+                  {copy.systems.islFull}
+                </span>
+                <span className="rounded-md border border-ks-reward-depth bg-ks-reward-soft px-2 py-0.5 text-xs font-bold text-ks-reward-ink">
+                  {uiLanguage === 'en' ? 'Pending review' : 'รอตรวจทาน'}
+                </span>
               </div>
               <SignStage
                 sign={sign}
@@ -420,7 +479,7 @@ export const DuoDictionaryView: React.FC<DuoDictionaryViewProps> = ({
           />
         )}
 
-        {tipText && (
+        {!showCompare && tipText && (
           <div className="rounded-control border border-ks-border bg-ks-reward-soft p-3 text-sm font-semibold text-ks-reward-ink">
             {tipText}
           </div>
@@ -514,10 +573,10 @@ export const DuoDictionaryView: React.FC<DuoDictionaryViewProps> = ({
   return (
     <div
       ref={containerRef}
-      className="mx-auto flex w-full flex-col gap-4 px-3.5 pt-4 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))]"
+      className="mx-auto flex w-full flex-col gap-4 px-[12px] pt-4 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))]"
     >
       {/* Search + Fingerspelling Bar */}
-      <div className="flex flex-col gap-3 rounded-panel border-2 border-ks-border bg-ks-surface p-3">
+      <div className="flex flex-col gap-3 rounded-panel border-2 border-ks-border bg-ks-surface p-[12px]">
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex w-full min-w-[min(100%,14rem)] flex-1 items-center gap-1 rounded-control border-2 border-ks-border-control bg-white focus-within:outline focus-within:outline-[3px] focus-within:outline-ks-focus focus-within:outline-offset-2">
             <label htmlFor="ks-dict-search" className="sr-only">
@@ -684,58 +743,92 @@ export const DuoDictionaryView: React.FC<DuoDictionaryViewProps> = ({
           )}
         </div>
 
-        {/* Discoverable Category Chips with Visible Scroll Controls */}
-        <div className="flex items-center gap-1.5">
-          {(canScrollCatLeft || canScrollCatRight) && (
-            <button
-              type="button"
-              aria-label={copy.dictionary.scrollCategoriesLeft}
-              disabled={!canScrollCatLeft}
-              onClick={() => handleScrollCategories(-180)}
-              className="ks-focus-ring flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-control border-2 border-ks-border-control/50 bg-white text-ks-ink disabled:opacity-35"
-            >
-              <ChevronLeft className="h-[18px] w-[18px]" aria-hidden="true" />
-            </button>
-          )}
-          <div
-            ref={categoryScrollRef}
-            onScroll={updateCategoryScrollState}
-            className="flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1.5"
-          >
-            {(Object.keys(CATEGORY_LABELS) as (SignCategory | 'all')[]).map((cat) => {
-              const active = category === cat;
-              const info = CATEGORY_LABELS[cat];
-              return (
+        {/* Discoverable Category Chips: wrap cleanly when narrow/large-text, horizontal scroll strip when roomy */}
+        <div ref={catWrapperRef} className="w-full min-w-0">
+          {wrapCategories ? (
+            <div className="flex flex-wrap gap-[8px]">
+              {(Object.keys(CATEGORY_LABELS) as (SignCategory | 'all')[]).map((cat) => {
+                const active = category === cat;
+                const info = CATEGORY_LABELS[cat];
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      playTap();
+                      onChangeFilterState((prev) => ({ ...prev, category: cat }));
+                    }}
+                    className={`ks-focus-ring inline-flex max-w-full min-h-[44px] min-w-0 items-center gap-1.5 rounded-control border-2 px-[10px] py-[6px] text-left text-sm font-bold whitespace-normal break-words [overflow-wrap:anywhere] ${
+                      active
+                        ? 'border-ks-primary-depth bg-ks-primary text-ks-primary-ink'
+                        : 'border-ks-border-control/45 bg-white text-ks-ink-secondary hover:bg-ks-surface-subtle'
+                    }`}
+                  >
+                    <span aria-hidden="true" className="shrink-0">
+                      {info.emoji}
+                    </span>
+                    <span className="min-w-0 break-words [overflow-wrap:anywhere] leading-snug">
+                      {uiLanguage === 'en' ? info.en : info.th}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5">
+              {(canScrollCatLeft || canScrollCatRight) && (
                 <button
-                  key={cat}
                   type="button"
-                  aria-pressed={active}
-                  onClick={() => {
-                    playTap();
-                    onChangeFilterState((prev) => ({ ...prev, category: cat }));
-                  }}
-                  className={`ks-focus-ring inline-flex min-h-[44px] max-w-full shrink-0 items-center gap-1.5 rounded-control border-2 px-3 py-1.5 text-sm font-bold whitespace-nowrap ${
-                    active
-                      ? 'border-ks-primary-depth bg-ks-primary text-ks-primary-ink'
-                      : 'border-ks-border-control/45 bg-white text-ks-ink-secondary hover:bg-ks-surface-subtle'
-                  }`}
+                  aria-label={copy.dictionary.scrollCategoriesLeft}
+                  disabled={!canScrollCatLeft}
+                  onClick={() => handleScrollCategories(-180)}
+                  className="ks-focus-ring flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-control border-2 border-ks-border-control/50 bg-white text-ks-ink disabled:opacity-35"
                 >
-                  <span aria-hidden="true">{info.emoji}</span>
-                  <span>{uiLanguage === 'en' ? info.en : info.th}</span>
+                  <ChevronLeft className="h-[18px] w-[18px]" aria-hidden="true" />
                 </button>
-              );
-            })}
-          </div>
-          {(canScrollCatLeft || canScrollCatRight) && (
-            <button
-              type="button"
-              aria-label={copy.dictionary.scrollCategoriesRight}
-              disabled={!canScrollCatRight}
-              onClick={() => handleScrollCategories(180)}
-              className="ks-focus-ring flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-control border-2 border-ks-border-control/50 bg-white text-ks-ink disabled:opacity-35"
-            >
-              <ChevronRight className="h-[18px] w-[18px]" aria-hidden="true" />
-            </button>
+              )}
+              <div
+                ref={categoryScrollRef}
+                onScroll={updateCategoryScrollState}
+                className="flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1.5"
+              >
+                {(Object.keys(CATEGORY_LABELS) as (SignCategory | 'all')[]).map((cat) => {
+                  const active = category === cat;
+                  const info = CATEGORY_LABELS[cat];
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        playTap();
+                        onChangeFilterState((prev) => ({ ...prev, category: cat }));
+                      }}
+                      className={`ks-focus-ring inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-control border-2 px-3 py-1.5 text-sm font-bold whitespace-nowrap ${
+                        active
+                          ? 'border-ks-primary-depth bg-ks-primary text-ks-primary-ink'
+                          : 'border-ks-border-control/45 bg-white text-ks-ink-secondary hover:bg-ks-surface-subtle'
+                      }`}
+                    >
+                      <span aria-hidden="true">{info.emoji}</span>
+                      <span>{uiLanguage === 'en' ? info.en : info.th}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {(canScrollCatLeft || canScrollCatRight) && (
+                <button
+                  type="button"
+                  aria-label={copy.dictionary.scrollCategoriesRight}
+                  disabled={!canScrollCatRight}
+                  onClick={() => handleScrollCategories(180)}
+                  className="ks-focus-ring flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-control border-2 border-ks-border-control/50 bg-white text-ks-ink disabled:opacity-35"
+                >
+                  <ChevronRight className="h-[18px] w-[18px]" aria-hidden="true" />
+                </button>
+              )}
+            </div>
           )}
         </div>
       </div>
@@ -891,7 +984,8 @@ export const DuoDictionaryView: React.FC<DuoDictionaryViewProps> = ({
                       wordButtonRefs.current[sign.id] = el;
                     }}
                     type="button"
-                    aria-current={isSelected && canSplit ? 'true' : undefined}
+                    aria-current={isSelected ? (canSplit ? 'true' : undefined) : undefined}
+                    data-selected-word={isSelected ? 'true' : undefined}
                     onClick={() => {
                       playTap();
                       onChangeFilterState((prev) => ({ ...prev, selectedId: sign.id }));
@@ -901,7 +995,7 @@ export const DuoDictionaryView: React.FC<DuoDictionaryViewProps> = ({
                       if (!canSplit) setSheetOpen(true);
                     }}
                     className={`ks-focus-ring flex min-h-[60px] w-full items-center justify-between gap-3 rounded-panel border-2 px-4 py-3 text-left transition-colors ${
-                      isSelected && canSplit
+                      isSelected
                         ? 'border-ks-primary-depth bg-ks-primary-soft'
                         : 'border-ks-border bg-ks-surface hover:bg-ks-surface-subtle'
                     }`}

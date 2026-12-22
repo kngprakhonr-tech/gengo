@@ -97,8 +97,10 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       document.removeEventListener('keydown', handleKeyDown);
       releaseInert();
       const prev = previousFocusRef.current;
-      if (prev && typeof prev.focus === 'function') {
-        window.requestAnimationFrame(() => prev.focus());
+      if (prev && prev.isConnected && typeof prev.focus === 'function') {
+        window.requestAnimationFrame(() => {
+          if (prev.isConnected) prev.focus();
+        });
       }
     };
   }, [open]);
