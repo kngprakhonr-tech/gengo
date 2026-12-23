@@ -16,6 +16,9 @@ export interface UiCopy {
     islFull: string;
     switchGroupLabel: string;
     islReviewNote: string;
+    draftShelfToggle: string;
+    draftShelfActiveBanner: string;
+    returnToThsl: string;
   };
   common: {
     close: string;
@@ -66,6 +69,24 @@ export interface UiCopy {
     selfReviewDesc: string;
     showGuide: string;
     hideGuide: string;
+    unsureAction: string;
+    revealHintAction: string;
+    deferAction: string;
+    deferMediaFailedAction: string;
+    queueRetryAction: string;
+    retryLoopLabel: (round: number, max: number) => string;
+    independentLabel: string;
+    assistedLabel: string;
+    observedLabel: string;
+    deferredLabel: string;
+    previewOnlyNotice: string;
+    tryClipLesson: (title: string) => string;
+    level1PreviewShelfTitle: string;
+    level1PreviewShelfDesc: string;
+    dueRationaleAssisted: string;
+    dueRationaleRecall: string;
+    dueEstimate: (mins: number) => string;
+    resumeUnresolvedLabel: (title: string) => string;
   };
   practice: {
     title: string;
@@ -108,7 +129,10 @@ export interface UiCopy {
     spellerToggle: string;
     spellerPlaceholder: string;
     spellerDisclaimer: string;
+    spellerLimitNote: (limit: number) => string;
+    spellerTruncated: (limit: number, total: number) => string;
     spellerUnsupported: (ch: string) => string;
+    spellerUnsupportedList: (chars: string) => string;
     scopeAll: string;
     scopeSaved: string;
     scopeRecent: string;
@@ -131,6 +155,9 @@ export interface UiCopy {
     browseAllSigns: string;
     clearFilters: string;
     compareSystems: string;
+    compareBlockedNote: string;
+    openDraftNote: string;
+    closeDraftNote: string;
     saveWord: string;
     savedWord: string;
     practiceThisSign: string;
@@ -168,11 +195,14 @@ const TH_COPY: UiCopy = {
   },
   systems: {
     thslShort: 'ไทย',
-    islShort: 'รอตรวจ',
+    islShort: 'บันทึกร่าง',
     thslFull: 'ภาษามือไทย (ThSL)',
-    islFull: 'ชุดคำอธิบาย (รอตรวจทาน)',
+    islFull: 'ชุดคำอธิบายร่าง (รอตรวจทาน)',
     switchGroupLabel: 'เลือกระบบภาษามือที่ฝึก',
-    islReviewNote: 'ชุดคำนี้ยังไม่ผ่านการตรวจทานว่าเป็น International Sign หรือ ASL',
+    islReviewNote: 'ชุดคำอธิบายร่างนี้ยังไม่ผ่านการตรวจทานว่าเป็น International Sign หรือ ASL ใช้สำหรับดูประกอบเท่านั้น',
+    draftShelfToggle: 'ดูคลังบันทึกร่าง (รอตรวจทาน · ไม่นับคะแนน)',
+    draftShelfActiveBanner: 'กำลังเปิดดูคลังบันทึกร่างรอตรวจทาน — ไม่ใช่ระบบภาษามือที่รับรองแล้ว และไม่นำความคืบหน้าหรือคะแนนมารวมกับภาษามือไทย',
+    returnToThsl: 'กลับไปเรียนภาษามือไทย (ThSL)',
   },
   common: {
     close: 'ปิด',
@@ -223,6 +253,24 @@ const TH_COPY: UiCopy = {
     selfReviewDesc: 'มีตัวเลือกไม่พอสำหรับแบบทดสอบ จึงแสดงเป็นโหมดสังเกตท่าโดยไม่นับคะแนน',
     showGuide: 'ดูคำอธิบายท่า',
     hideGuide: 'ซ่อนคำอธิบาย',
+    unsureAction: 'ยังไม่แน่ใจ',
+    revealHintAction: 'ดูคำใบ้เฉลย (นับเป็นใช้ตัวช่วย)',
+    deferAction: 'พักไว้ทบทวนภายหลัง',
+    deferMediaFailedAction: 'ดูคำอธิบายแบบไม่นับคะแนนและไปต่อ',
+    queueRetryAction: 'เก็บไว้ลองอีกครั้งท้ายรอบ',
+    retryLoopLabel: (round, max) => `รอบลองอีกครั้ง ${round}/${max}`,
+    independentLabel: 'จำได้ด้วยตนเอง',
+    assistedLabel: 'ใช้ตัวช่วย',
+    observedLabel: 'สังเกตท่าแล้ว',
+    deferredLabel: 'ยังไม่ประเมิน',
+    previewOnlyNotice: 'บทเรียนนี้ยังอยู่ในช่วงดูประกอบ (ยังไม่มีคลิปที่ผ่านการตรวจทานสำหรับให้คะแนน) จึงบันทึกเฉพาะการเข้าดูโดยไม่ให้คะแนนความเชี่ยวชาญ',
+    tryClipLesson: (title) => `ลองบทที่มีคลิปสาธิต: ${title}`,
+    level1PreviewShelfTitle: 'คำอธิบายเพิ่มเติมที่ยังไม่มีคลิป (รอตรวจทาน)',
+    level1PreviewShelfDesc: 'ย้ายออกมาจากบท 1.2 เพื่อให้บทเริ่มต้นมีคลิปสาธิตครบทุกคำ ยังกดเปิดดูรายละเอียดได้ตามปกติโดยไม่นับคะแนน',
+    dueRationaleAssisted: 'ก่อนหน้านี้มีคำที่ใช้ตัวช่วยไว้ อยากลองดูอีกครั้งไหม',
+    dueRationaleRecall: 'ถึงรอบทบทวนคำที่เคยฝึกไว้แล้ว',
+    dueEstimate: (mins) => `ใช้เวลาประมาณ ${mins} นาที · ข้ามได้ทุกเมื่อ`,
+    resumeUnresolvedLabel: (title) => `ค้างแบบฝึกหัดอยู่ที่: ${title}`,
   },
   practice: {
     title: 'ฝึกท่าทาง',
@@ -262,10 +310,13 @@ const TH_COPY: UiCopy = {
     clearSearch: 'ล้างคำค้นหา',
     scrollCategoriesLeft: 'เลื่อนหมวดหมู่ไปทางซ้าย',
     scrollCategoriesRight: 'เลื่อนหมวดหมู่ไปทางขวา',
-    spellerToggle: 'เตรียมสะกดนิ้ว',
-    spellerPlaceholder: 'พิมพ์ชื่อเพื่อดูตัวอักษรทีละตัว เช่น มินท์ หรือ KERO…',
-    spellerDisclaimer: 'แสดงลำดับตัวอักษรเพื่อวางแผนสะกดนิ้ว แผนผังรูปนิ้วยังรอการตรวจทานจากผู้ใช้ภาษามือไทย',
-    spellerUnsupported: (ch) => `อักขระ "${ch}" ยังไม่รองรับในชุดสะกดนิ้ว`,
+    spellerToggle: 'แยกตัวอักษร',
+    spellerPlaceholder: 'พิมพ์ชื่อเพื่อแยกตัวอักษรทีละกลุ่ม เช่น มินท์ หรือ KERO…',
+    spellerDisclaimer: 'แสดงการแยกตัวอักษรเพื่อช่วยอ่านลำดับเท่านั้น ไม่ใช่บทเรียนสะกดนิ้ว แผนผังรูปนิ้วยังรอการตรวจทานจากผู้เชี่ยวชาญภาษามือไทย',
+    spellerLimitNote: (limit) => `รองรับสูงสุด ${limit} กลุ่มตัวอักษรต่อครั้ง`,
+    spellerTruncated: (limit, total) => `แสดง ${limit} จาก ${total} กลุ่มตัวอักษรแรก (เกินขีดจำกัดต่อครั้ง)`,
+    spellerUnsupported: (ch) => `อักขระ "${ch}" ยังไม่รองรับในตัวแยกตัวอักษรนี้`,
+    spellerUnsupportedList: (chars) => `อักขระที่ยังไม่รองรับ: ${chars}`,
     scopeAll: 'ทั้งหมด',
     scopeSaved: 'บันทึกไว้',
     scopeRecent: 'ฝึกเมื่อเร็วๆ นี้',
@@ -291,6 +342,9 @@ const TH_COPY: UiCopy = {
     browseAllSigns: 'ดูคำศัพท์ทั้งหมด',
     clearFilters: 'ล้างตัวกรอง',
     compareSystems: 'เทียบระบบภาษามือ',
+    compareBlockedNote: 'การเทียบแบบคู่ขนานเปิดเฉพาะเมื่อทั้งสองระบบผ่านการตรวจทานและมีคลิปยืนยันภาษาชัดเจนแล้ว',
+    openDraftNote: 'ดูบันทึกร่างรอตรวจทาน',
+    closeDraftNote: 'ปิดบันทึกร่าง',
     saveWord: 'บันทึกคำนี้',
     savedWord: 'บันทึกแล้ว',
     practiceThisSign: 'ฝึกท่านี้ในกระจก',
@@ -330,9 +384,12 @@ const EN_COPY: UiCopy = {
     thslShort: 'ThSL',
     islShort: 'Draft',
     thslFull: 'Thai Sign Language (ThSL)',
-    islFull: 'Draft sign guide',
+    islFull: 'Draft sign notes (pending review)',
     switchGroupLabel: 'Choose sign system to study',
-    islReviewNote: 'This draft has not been verified as International Sign or ASL.',
+    islReviewNote: 'These draft notes have not been verified as International Sign or ASL. Reference only.',
+    draftShelfToggle: 'Browse pending draft notes (unscored)',
+    draftShelfActiveBanner: 'Viewing pending draft reference notes — not an approved sign language track, and no progress or scores are shared with ThSL.',
+    returnToThsl: 'Return to Thai Sign Language (ThSL)',
   },
   common: {
     close: 'Close',
@@ -383,6 +440,24 @@ const EN_COPY: UiCopy = {
     selfReviewDesc: 'Too few unique options for a scored quiz, so this sign opens as self-review.',
     showGuide: 'Show guidance',
     hideGuide: 'Hide guidance',
+    unsureAction: 'Not sure yet',
+    revealHintAction: 'Show answer hint (counts as assisted)',
+    deferAction: 'Save for later',
+    deferMediaFailedAction: 'View text notes unscored & continue',
+    queueRetryAction: 'Try again at end of round',
+    retryLoopLabel: (round, max) => `Retry round ${round}/${max}`,
+    independentLabel: 'Independent',
+    assistedLabel: 'Assisted',
+    observedLabel: 'Observed',
+    deferredLabel: 'Deferred',
+    previewOnlyNotice: 'This lesson is currently a transparent preview (no reviewed clips cleared for scored assessment yet). Opening it records exposure only.',
+    tryClipLesson: (title) => `Try clip-backed lesson: ${title}`,
+    level1PreviewShelfTitle: 'Additional text-only notes (pending review)',
+    level1PreviewShelfDesc: 'Kept reachable beside Lesson 1.2 so the starter path stays clip-backed. Reference only, unscored.',
+    dueRationaleAssisted: 'You tried a sign with assistance earlier. Want to watch it again?',
+    dueRationaleRecall: 'A previously practiced sign is ready for a quick check.',
+    dueEstimate: (mins) => `About ${mins} min · skip anytime`,
+    resumeUnresolvedLabel: (title) => `Unresolved check in: ${title}`,
   },
   practice: {
     title: 'Practice stage',
@@ -422,10 +497,13 @@ const EN_COPY: UiCopy = {
     clearSearch: 'Clear search',
     scrollCategoriesLeft: 'Scroll categories left',
     scrollCategoriesRight: 'Scroll categories right',
-    spellerToggle: 'Prepare to fingerspell',
-    spellerPlaceholder: 'Type a name to break into letters, e.g. Mint or KERO…',
-    spellerDisclaimer: 'Shows character sequence only. Handshape diagrams await Thai Deaf signer review.',
+    spellerToggle: 'Letter breakdown',
+    spellerPlaceholder: 'Type text to split into character groups, e.g. Mint or KERO…',
+    spellerDisclaimer: 'Splits characters for sequence reading only. Not a fingerspelling lesson; handshape diagrams await Thai Deaf signer review.',
+    spellerLimitNote: (limit) => `Up to ${limit} character groups per preview`,
+    spellerTruncated: (limit, total) => `Showing first ${limit} of ${total} character groups (limit reached)`,
     spellerUnsupported: (ch) => `Character "${ch}" is not supported yet`,
+    spellerUnsupportedList: (chars) => `Unsupported characters: ${chars}`,
     scopeAll: 'All',
     scopeSaved: 'Saved',
     scopeRecent: 'Recent',
@@ -451,6 +529,9 @@ const EN_COPY: UiCopy = {
     browseAllSigns: 'Browse all signs',
     clearFilters: 'Clear filters',
     compareSystems: 'Compare systems',
+    compareBlockedNote: 'Comparison is only enabled when both counterparts are reviewed, cleared, and video-backed.',
+    openDraftNote: 'View pending draft note',
+    closeDraftNote: 'Hide draft note',
     saveWord: 'Save sign',
     savedWord: 'Saved',
     practiceThisSign: 'Practice in mirror',

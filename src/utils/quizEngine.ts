@@ -1,9 +1,19 @@
 import { SignEntry, SignSystem } from '../types/sign';
 import {
+  isEligibleForScoredAssessment,
   getSignPrimaryLabel,
   ResolvedSignMedia,
   resolveSignMedia,
 } from './signMedia';
+
+export type DeferralReason =
+  | 'pending-review'
+  | 'missing-media'
+  | 'media-failed'
+  | 'insufficient-choices'
+  | 'catalog-removed'
+  | 'user-deferred'
+  | 'retry-cap-reached';
 
 export interface QuizClueLine {
   labelTh: string;
@@ -17,6 +27,8 @@ export interface QuizRound {
   media: ResolvedSignMedia;
   options: SignEntry[];
   mode: 'multiple-choice' | 'self-review';
+  scoredEligible: boolean;
+  ineligibilityReason: DeferralReason | null;
   clueLines: QuizClueLine[];
 }
 
@@ -40,6 +52,16 @@ function mulberry32(seedNum: number): () => number {
   };
 }
 
+export function shuffleWithSeed<T>(items: readonly T[], seed: string): T[] {
+  const rng = mulberry32(hashSeed(seed));
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rng() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
 function shuffleWithRng<T>(items: readonly T[], rng: () => number): T[] {
   const arr = [...items];
   for (let i = arr.length - 1; i > 0; i -= 1) {
@@ -49,14 +71,54 @@ function shuffleWithRng<T>(items: readonly T[], rng: () => number): T[] {
   return arr;
 }
 
+const ENGLISH_STOPWORDS = new Set([
+  'the',
+  'and',
+  'for',
+  'you',
+  'are',
+  'not',
+  'with',
+  'from',
+  'that',
+  'this',
+  'into',
+  'your',
+  'have',
+]);
+
 function maskAnswerWords(text: string, target: SignEntry): string {
   let result = text;
-  const tokens = [
-    ...target.wordTh.split('/').map((s) => s.trim()),
-    ...target.wordEn.split('/').map((s) => s.trim()),
-  ].filter((tok) => tok.length >= 2);
+  const rawTokens: string[] = [
+    ...target.wordTh.split(/[–/]/).map((s) => s.trim()),
+    ...target.wordEn.split(/[–/]/).map((s) => s.trim()),
+  ];
 
-  for (const tok of tokens) {
+  for (const enPhrase of target.wordEn.split(/[–/]/)) {
+    for (const word of enPhrase.split(/[^A-Za-z0-9]+/)) {
+      const w = word.trim();
+      if (w.length >= 4 && !ENGLISH_STOPWORDS.has(w.toLowerCase())) {
+        rawTokens.push(w);
+      }
+    }
+  }
+
+  if (target.phoneticTh) {
+    const cleanPhonetic = target.phoneticTh.trim();
+    rawTokens.push(cleanPhonetic);
+    rawTokens.push(cleanPhonetic.replace(/-/g, ''));
+    for (const part of cleanPhonetic.split('-')) {
+      const p = part.trim();
+      if (p.length >= 2) rawTokens.push(p);
+    }
+  }
+
+  // Sort longest-first so full phrases are masked before substrings
+  const uniqueTokens = Array.from(
+    new Set(rawTokens.filter((tok) => tok.length >= 2))
+  ).sort((a, b) => b.length - a.length);
+
+  for (const tok of uniqueTokens) {
     const escaped = tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     result = result.replace(new RegExp(escaped, 'gi'), '[…]');
   }
@@ -93,8 +155,9 @@ export function buildSpoilerSafeClues(
 }
 
 /**
- * Selects quiz targets for a lesson attempt.
- * Receptive lessons evaluate every sign; standard lessons vary the prompt reproducibly by seed.
+ * Selects ALL distinct quiz targets for a lesson attempt in deterministic order.
+ * Receptive lessons keep curriculum order; standard/dialogue lessons shuffle reproducibly
+ * by seed so order varies across attempts without ever dropping a sign.
  */
 export function selectQuizTargets(
   lessonSigns: SignEntry[],
@@ -102,16 +165,70 @@ export function selectQuizTargets(
   seed: string
 ): SignEntry[] {
   if (lessonSigns.length === 0) return [];
-  if (mode === 'receptive') return lessonSigns;
-  const rng = mulberry32(hashSeed(`target:${seed}`));
-  const idx = Math.floor(rng() * lessonSigns.length);
-  return [lessonSigns[idx]];
+  const seen = new Set<string>();
+  const distinct: SignEntry[] = [];
+  for (const entry of lessonSigns) {
+    if (seen.has(entry.id)) continue;
+    seen.add(entry.id);
+    distinct.push(entry);
+  }
+  if (mode === 'receptive') return distinct;
+  return shuffleWithSeed(distinct, `targets:${seed}`);
+}
+
+export interface PartitionedTargets {
+  eligibleTargets: SignEntry[];
+  deferredItems: { sign: SignEntry; reason: DeferralReason }[];
+}
+
+/**
+ * Splits a lesson's distinct signs into scored-eligible quiz targets vs explicitly
+ * deferred items based on content trust, media availability, and choice availability.
+ */
+export function partitionLessonTargets(opts: {
+  signs: SignEntry[];
+  catalog: SignEntry[];
+  system: SignSystem;
+  mode: 'learn' | 'dialogue' | 'receptive' | undefined;
+  seed: string;
+  optionCount?: number;
+}): PartitionedTargets {
+  const { signs, catalog, system, mode, seed, optionCount = 4 } = opts;
+  const ordered = selectQuizTargets(signs, mode, seed);
+  const eligibleTargets: SignEntry[] = [];
+  const deferredItems: { sign: SignEntry; reason: DeferralReason }[] = [];
+
+  for (const sign of ordered) {
+    const media = resolveSignMedia(sign, system);
+    if (!media.hasVideo) {
+      deferredItems.push({ sign, reason: 'missing-media' });
+      continue;
+    }
+    if (!isEligibleForScoredAssessment(media, 'ready')) {
+      deferredItems.push({ sign, reason: 'pending-review' });
+      continue;
+    }
+    const round = buildQuizRound({
+      target: sign,
+      pool: catalog,
+      system,
+      seed: `${seed}:${sign.id}:check`,
+      optionCount,
+    });
+    if (round.mode !== 'multiple-choice' || round.options.length < 2) {
+      deferredItems.push({ sign, reason: 'insufficient-choices' });
+      continue;
+    }
+    eligibleTargets.push(sign);
+  }
+
+  return { eligibleTargets, deferredItems };
 }
 
 /**
  * Builds a reproducible quiz round without replacement, preferring same-category distractors
  * and excluding duplicate answer labels. Falls back to unscored self-review when < 2 unique
- * options remain.
+ * options remain, and reports eligibility accurately via scoredEligible/ineligibilityReason.
  */
 export function buildQuizRound(opts: {
   target: SignEntry;
@@ -124,6 +241,13 @@ export function buildQuizRound(opts: {
   const media = resolveSignMedia(target, system);
   const clueLines = buildSpoilerSafeClues(target, system);
   const targetLabel = getSignPrimaryLabel(target, system).toLowerCase();
+
+  let ineligibilityReason: DeferralReason | null = null;
+  if (!media.hasVideo) {
+    ineligibilityReason = 'missing-media';
+  } else if (!isEligibleForScoredAssessment(media, 'ready')) {
+    ineligibilityReason = 'pending-review';
+  }
 
   const seenLabels = new Set<string>([targetLabel]);
   const sameCategory: SignEntry[] = [];
@@ -162,6 +286,8 @@ export function buildQuizRound(opts: {
       media,
       options: [target],
       mode: 'self-review',
+      scoredEligible: false,
+      ineligibilityReason: ineligibilityReason ?? 'insufficient-choices',
       clueLines,
     };
   }
@@ -173,6 +299,8 @@ export function buildQuizRound(opts: {
     media,
     options,
     mode: 'multiple-choice',
+    scoredEligible: ineligibilityReason === null,
+    ineligibilityReason,
     clueLines,
   };
 }

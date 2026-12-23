@@ -18,6 +18,8 @@ export interface LessonReturnContext {
   signId: string;
   stepIdx: number;
   slowMode: boolean;
+  attemptId?: string;
+  system?: SignSystem;
 }
 
 export interface PracticeLaunchContext {
@@ -67,6 +69,93 @@ export type MotionPattern =
   | 'pray_wai'
   | 'tap_temple';
 
+export type TargetSignLanguage = 'thsl' | 'asl' | 'isl' | 'unclassified-draft';
+
+export type EditorialDecision = 'approved' | 'pending' | 'needs-revision' | 'rejected';
+
+export type ReviewerRole =
+  | 'deaf-educator'
+  | 'deaf-native-signer'
+  | 'certified-interpreter'
+  | 'linguistic-reviewer'
+  | 'unassigned';
+
+export type MediaRightsStatus =
+  | 'cleared'
+  | 'external-link-only'
+  | 'pending'
+  | 'restricted'
+  | 'no-media';
+
+export type AllowedMediaUse =
+  | 'instructional-assessment'
+  | 'reference-preview'
+  | 'external-link-only'
+  | 'none';
+
+export interface ObservationCueTiming {
+  id: string;
+  startSec: number;
+  endSec: number;
+  focus: 'handshape' | 'location' | 'movement' | 'orientation' | 'expression';
+  noteTh: string;
+  noteEn?: string;
+}
+
+export interface SignProvenance {
+  /** Display target language (may carry legacy track fallback for preview labels only). */
+  targetLanguage: TargetSignLanguage;
+  /** Explicit validated target language declared in provenance metadata; required for scoring & comparison. */
+  declaredTargetLanguage?: Exclude<TargetSignLanguage, 'unclassified-draft'> | null;
+  variant: string | null;
+  sourceName: string;
+  sourceUrl: string | null;
+  sourceEntryId: string | null;
+  attribution: string | null;
+  reviewerRole: ReviewerRole;
+  reviewDecision: EditorialDecision;
+  reviewDate: string | null;
+  reviewNotes: string | null;
+  mediaRightsStatus: MediaRightsStatus;
+  allowedUse: AllowedMediaUse[];
+  cueTimings: ObservationCueTiming[];
+  syntheticFixture?: boolean;
+}
+
+export type RuntimeMediaState =
+  | 'idle'
+  | 'loading'
+  | 'ready'
+  | 'playing'
+  | 'ended'
+  | 'offline'
+  | 'failed'
+  | 'unavailable';
+
+export type QuizMediaReadiness =
+  | 'loading'
+  | 'ready'
+  | 'error'
+  | 'offline'
+  | 'timeout';
+
+export interface SignStageMediaEvent {
+  signId: string;
+  system: SignSystem;
+  generation: number;
+  state: QuizMediaReadiness;
+  readyState: number;
+  videoWidth: number;
+  hasFrame: boolean;
+}
+
+export type ContentTrustLevel =
+  | 'reviewed-video'
+  | 'external-link-pending'
+  | 'text-only-pending'
+  | 'restricted'
+  | 'unavailable';
+
 export interface SignParameters {
   handshape: string;
   location: string;
@@ -78,6 +167,7 @@ export interface SignParameters {
   differenceNote?: string;
   videoUrl?: string;
   sourcePageUrl?: string;
+  provenance?: Partial<SignProvenance>;
 }
 
 export interface SignEntry {

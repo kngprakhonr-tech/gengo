@@ -15,8 +15,13 @@ import {
 } from 'lucide-react';
 import { isBackendAuthConfigured, UserProfile } from '../services/api';
 import { CompanionState, selectDueReviews } from '../state/companionStore';
+import {
+  createDefaultLearningState,
+  getAssessedSummaryForSystem,
+  LearningProgressState,
+} from '../state/learningStore';
 import { SIGN_ENTRIES } from '../data/signData';
-import { SignSystem, UiLanguage } from '../types/sign';
+import { SignEntry, SignSystem, UiLanguage } from '../types/sign';
 import { computeVerifiedStreaks } from '../utils/calendar';
 import { getUiCopy } from '../utils/i18n';
 import { playTap } from '../utils/soundFx';
@@ -24,6 +29,8 @@ import { ActionButton } from './ActionButton';
 import { TOTAL_LESSONS_COUNT } from './DuoLearnView';
 import { FrogSticker } from './FrogSticker';
 import { KeroPond } from './KeroPond';
+
+const EMPTY_LEARNING_STATE = createDefaultLearningState();
 
 interface DuoProfileViewProps {
   user: UserProfile;
@@ -43,6 +50,8 @@ interface DuoProfileViewProps {
   dailyGoalMinutes: 2 | 5 | 10;
   todayStudySeconds: number;
   companion: CompanionState;
+  learningState?: LearningProgressState;
+  signEntries?: SignEntry[];
   onClaimQuest: (questId: string, xpReward: number, gemReward: number) => void;
   onOpenAuth: () => void;
   onOpenSettings: () => void;
@@ -74,6 +83,8 @@ export const DuoProfileView: React.FC<DuoProfileViewProps> = ({
   dailyGoalMinutes,
   todayStudySeconds,
   companion,
+  learningState,
+  signEntries = SIGN_ENTRIES,
   onClaimQuest,
   onOpenAuth,
   onOpenSettings,
@@ -93,9 +104,19 @@ export const DuoProfileView: React.FC<DuoProfileViewProps> = ({
 
   const streaks = computeVerifiedStreaks(companion.observedStudyDays);
   const bestStreak = Math.max(companion.bestVerifiedStreak, streaks.best);
-  const validIds = React.useMemo(() => new Set(SIGN_ENTRIES.map((s) => s.id)), []);
-  const dueCount = selectDueReviews(companion, signSystem, validIds).length;
+  const validIds = React.useMemo(() => new Set(signEntries.map((s) => s.id)), [signEntries]);
+  const dueTrack: SignSystem = 'thsl';
+  const dueItems = selectDueReviews(companion, dueTrack, validIds);
+  const dueCount = dueItems.length;
   const savedCount = companion.saved.length;
+  const effectiveLearning = learningState ?? EMPTY_LEARNING_STATE;
+  const thslSummary = React.useMemo(
+    () => getAssessedSummaryForSystem(effectiveLearning, 'thsl'),
+    [effectiveLearning]
+  );
+  const totalAssessedUnique =
+    thslSummary.independentCount + thslSummary.delayedRecalledCount;
+  const isDraftView = signSystem === 'isl';
 
   const doneMinutes = Math.floor(todayStudySeconds / 60);
   const goalPct = Math.min(100, Math.round((todayStudySeconds / (dailyGoalMinutes * 60)) * 100));
@@ -258,14 +279,63 @@ export const DuoProfileView: React.FC<DuoProfileViewProps> = ({
             </div>
             <p className="mt-2 text-xs font-medium text-ks-ink-secondary">
               {uiLanguage === 'en'
-                ? 'Counts active study time on Learn and Practice only; no camera required.'
-                : 'นับเฉพาะเวลาที่เปิดหน้าเรียนหรือหน้าฝึกท่าแบบใช้งานจริง ไม่บังคับเปิดกล้อง'}
+                ? 'Counts deliberate observation, quizzes, active mirror/watch practice, and clip playback only. Hidden tabs, idle maps, overlays, and pending camera prompts are excluded.'
+                : 'นับเฉพาะเวลาที่ดูท่า ทำแบบทดสอบ ฝึกในกระจก/แบบดูคลิป หรือเล่นคลิปในพจนานุกรมจริงเท่านั้น ไม่นับแท็บที่ซ่อน หน้าแผนที่ที่เปิดค้าง หน้าต่างทับซ้อน หรือระหว่างรออนุญาตกล้อง'}
             </p>
           </section>
         </div>
 
-        {/* Right Column: Quick Links + Honest Stats + One-Time Milestones */}
+        {/* Right Column: Assessed Progress vs Activity History + Quick Links + One-Time Milestones */}
         <div className="space-y-5">
+          {/* Separated Per-Language Assessed Progress vs Global Activity */}
+          <section
+            aria-label={uiLanguage === 'en' ? 'Assessed progress by language' : 'ความคืบหน้าที่ประเมินแล้วแยกตามภาษา'}
+            className="space-y-2.5 rounded-panel border-2 border-ks-border bg-ks-surface p-3.5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-bold text-ks-ink">
+                {uiLanguage === 'en'
+                  ? 'Thai Sign Language (ThSL) progress'
+                  : 'ผลการประเมินภาษามือไทย (ThSL)'}
+              </h2>
+              {isDraftView && (
+                <span className="rounded-md bg-ks-reward-soft px-2 py-0.5 text-xs font-bold text-ks-reward-ink">
+                  {uiLanguage === 'en' ? 'Draft shelf: 0 assessed' : 'คลังร่าง: 0 ประเมิน'}
+                </span>
+              )}
+            </div>
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="rounded-control border border-ks-border bg-ks-primary-soft p-2.5">
+                <div className="text-lg font-bold text-ks-ink tabular-nums">
+                  {totalAssessedUnique}
+                </div>
+                <div className="text-xs font-semibold text-ks-ink-secondary">
+                  {uiLanguage === 'en' ? 'Independent' : 'จำได้เอง'}
+                </div>
+              </div>
+              <div className="rounded-control border border-ks-border bg-ks-reward-soft p-2.5">
+                <div className="text-lg font-bold text-ks-reward-ink tabular-nums">
+                  {thslSummary.assistedCount}
+                </div>
+                <div className="text-xs font-semibold text-ks-reward-ink">
+                  {uiLanguage === 'en' ? 'Assisted' : 'ใช้ตัวช่วย'}
+                </div>
+              </div>
+              <div className="rounded-control border border-ks-border bg-ks-surface-subtle p-2.5">
+                <div className="text-lg font-bold text-ks-ink tabular-nums">
+                  {thslSummary.delayedRecalledCount}
+                </div>
+                <div className="text-xs font-semibold text-ks-ink-secondary">
+                  {uiLanguage === 'en' ? 'Delayed' : 'ทบทวนผ่าน'}
+                </div>
+              </div>
+            </div>
+            <p className="text-xs font-medium text-ks-ink-secondary">
+              {uiLanguage === 'en'
+                ? 'Activity history (completed lessons, XP, gems, outfits) is tracked separately from per-sign recognition.'
+                : 'ประวัติกิจกรรม (บทที่เคยเข้าเรียน แต้ม XP อัญมณี และชุด) แยกออกจากผลการจำคำศัพท์รายคำ'}
+            </p>
+          </section>
           {/* Quick Links */}
           <section
             aria-label={copy.profile.quickLinksTitle}

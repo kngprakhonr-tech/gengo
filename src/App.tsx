@@ -5,7 +5,28 @@ import {
   DictionaryFilterState,
   DuoDictionaryView,
 } from './components/DuoDictionaryView';
-import { CURRICULUM_LEVELS, DuoLearnView } from './components/DuoLearnView';
+import {
+  CURRICULUM_LEVELS,
+  DuoLearnView,
+} from './components/DuoLearnView';
+import type { QaFixtureMode } from './data/syntheticFixtures';
+import {
+  createDefaultLearningState,
+  createResetLearningState,
+  LearningProgressState,
+  learningStorageKey,
+  loadLearningSnapshot,
+  migrateLegacyToLearningState,
+  saveLearningState,
+  settleCompletedSession,
+  SettleSessionResult,
+} from './state/learningStore';
+import {
+  LearningSessionState,
+  PersistedAttemptCheckpoint,
+} from './utils/learningSession';
+import { ActiveStudySource } from './utils/studyTimePolicy';
+import { SignEntry } from './types/sign';
 import { DuoOnboarding, OnboardingResult } from './components/DuoOnboarding';
 import type { AppSettings } from './components/DuoSettingsView';
 import { ViewErrorBoundary } from './components/ViewErrorBoundary';
@@ -27,12 +48,12 @@ import {
   UserProgress,
 } from './services/api';
 import {
+  clearCompanionResume,
   clearOwnedStorage,
   companionStorageKey,
   CompanionState,
   createDefaultCompanionState,
   loadCompanionSnapshot,
-  recordQuizOutcome,
   recordRecentSign,
   recordStudySeconds,
   ResetScopes,
@@ -56,11 +77,13 @@ import { playTap, playWin, setSoundMuted } from './utils/soundFx';
 import {
   createDomainHealth,
   DomainStorageHealth,
+  getActiveStorageNamespace,
   isFutureSchemaRecord,
   isPlainObject,
   isWriteProtectedStatus,
   safeReadRaw,
   safeWriteRaw,
+  setStorageNamespaceOverride,
   StorageDomain,
   StorageReadSnapshot,
 } from './utils/storageSafety';
@@ -258,9 +281,57 @@ function buildInitialBootState() {
     levelLessons: LEVEL_LESSONS_LIST,
   }).nextState;
 
+  const learningSnap: StorageReadSnapshot<LearningProgressState> & {
+    ownerUserId: string;
+  } = userIdentityKnown
+    ? loadLearningSnapshot(userSnap.value.id)
+    : {
+        ownerUserId: userSnap.value.id,
+        value: createDefaultLearningState(),
+        status: 'missing',
+        key: learningStorageKey(userSnap.value.id),
+        rawFingerprint: null,
+      };
+  const learningIsResetOrMigrated =
+    learningSnap.status === 'ok' &&
+    Boolean(
+      learningSnap.value.legacyImportSuppressed ||
+        learningSnap.value.migratedFromLegacy
+    );
+  const hasLegacyData =
+    progressSnap.status === 'ok' ||
+    (companionSnap.status === 'ok' && syncedCompanion.firstTryCompleted);
+  const shouldMigrateLegacy =
+    userIdentityKnown &&
+    !isWriteProtectedStatus(learningSnap.status) &&
+    !isWriteProtectedStatus(progressSnap.status) &&
+    !isWriteProtectedStatus(companionSnap.status) &&
+    !learningIsResetOrMigrated &&
+    hasLegacyData;
+  const migratedLearning = shouldMigrateLegacy
+    ? migrateLegacyToLearningState({
+        legacyProgress: progressSnap.value,
+        legacyCompanion: syncedCompanion,
+        existingLearning:
+          learningSnap.status === 'ok' ? learningSnap.value : null,
+      })
+    : learningSnap.status === 'missing' && userIdentityKnown && !hasLegacyData
+      ? { ...learningSnap.value, migratedFromLegacy: true }
+      : learningSnap.value;
+
   const domainHealth: Record<StorageDomain, DomainStorageHealth> = {
     user: createDomainHealth(userSnap.status, userSnap.rawFingerprint),
     progress: createDomainHealth(progressSnap.status, progressSnap.rawFingerprint),
+    learning: userIdentityKnown
+      ? createDomainHealth(learningSnap.status, learningSnap.rawFingerprint)
+      : {
+          readStatus: 'missing',
+          writeStatus: 'ok',
+          rawFingerprint: null,
+          writeProtected: true,
+          dirtyInMemory: false,
+          conflictDetected: false,
+        },
     settings: createDomainHealth(settingsSnap.status, settingsSnap.rawFingerprint),
     onboarding: createDomainHealth(onboardingSnap.status, onboardingSnap.rawFingerprint),
     companion: userIdentityKnown
@@ -281,13 +352,16 @@ function buildInitialBootState() {
     settingsSnap,
     onboardingSnap,
     companionSnap,
+    learningSnap,
     initialCompanion: syncedCompanion,
+    initialLearning: migratedLearning,
     domainHealth,
   };
 }
 
 const DOMAIN_LABELS_TH: Record<StorageDomain, string> = {
   progress: 'ความคืบหน้า',
+  learning: 'ผลการประเมินการเรียน',
   settings: 'การตั้งค่า',
   user: 'โปรไฟล์',
   companion: 'สระเคโระ/คำที่บันทึก',
@@ -296,6 +370,7 @@ const DOMAIN_LABELS_TH: Record<StorageDomain, string> = {
 
 const DOMAIN_LABELS_EN: Record<StorageDomain, string> = {
   progress: 'progress',
+  learning: 'learning assessments',
   settings: 'settings',
   user: 'profile',
   companion: 'pond/saved words',
@@ -405,6 +480,7 @@ interface PendingRecoverySnapshots {
   settings?: StorageReadSnapshot<AppSettings>;
   onboarding?: StorageReadSnapshot<boolean>;
   companion?: StorageReadSnapshot<CompanionState> & { ownerUserId: string };
+  learning?: StorageReadSnapshot<LearningProgressState> & { ownerUserId: string };
 }
 
 function TabMountNotifier({
@@ -422,9 +498,88 @@ function TabMountNotifier({
   return null;
 }
 
-export function App() {
+function isLoopbackHost(): boolean {
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname;
+  return host === 'localhost' || host === '127.0.0.1' || host === '::1';
+}
+
+function readLocalQaFixtureFromUrl(): QaFixtureMode | null {
+  if (!isLoopbackHost()) return null;
+  try {
+    const val = new URLSearchParams(window.location.search).get('fixture');
+    if (val === 'approved-synthetic' || val === 'mixed-synthetic') return val;
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function readLocalQaSeedFromUrl(): string | undefined {
+  if (!isLoopbackHost()) return undefined;
+  try {
+    const seed = new URLSearchParams(window.location.search).get('seed')?.trim();
+    return seed ? seed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export interface AppProps {
+  signEntries?: SignEntry[];
+  qaFixtureMode?: QaFixtureMode | null;
+  qaSeedOverride?: string;
+}
+
+export function App({
+  signEntries: explicitSignEntries,
+  qaFixtureMode: explicitQaFixtureMode,
+  qaSeedOverride: explicitQaSeedOverride,
+}: AppProps = {}) {
+  const [urlFixtureMode] = useState<QaFixtureMode | null>(() =>
+    explicitQaFixtureMode !== undefined
+      ? explicitQaFixtureMode
+      : readLocalQaFixtureFromUrl()
+  );
+  const [urlQaSeed] = useState<string | undefined>(() =>
+    explicitQaSeedOverride !== undefined
+      ? explicitQaSeedOverride
+      : readLocalQaSeedFromUrl()
+  );
+  const [lazyFixtureCatalog, setLazyFixtureCatalog] = useState<SignEntry[] | null>(null);
+  useEffect(() => {
+    if (!urlFixtureMode || explicitSignEntries) return;
+    let cancelled = false;
+    void import('./data/syntheticFixtures').then((m) => {
+      if (!cancelled) {
+        setLazyFixtureCatalog(m.resolveCatalogForFixtureMode(urlFixtureMode));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [urlFixtureMode, explicitSignEntries]);
+  const fixtureLoading = Boolean(urlFixtureMode && !explicitSignEntries && !lazyFixtureCatalog);
+  const activeCatalog = useMemo(
+    () => explicitSignEntries ?? lazyFixtureCatalog ?? SIGN_ENTRIES,
+    [explicitSignEntries, lazyFixtureCatalog]
+  );
+
   // Single pure, lazy boot read — zero writes, zero listener notifications, zero render-time setters
-  const [boot] = useState(() => buildInitialBootState());
+  const [boot] = useState(() => {
+    if (explicitQaFixtureMode !== undefined) {
+      setStorageNamespaceOverride(
+        explicitQaFixtureMode ? `qa:${explicitQaFixtureMode}:` : null
+      );
+    }
+    return buildInitialBootState();
+  });
+  useEffect(() => {
+    if (explicitQaFixtureMode === undefined) return;
+    return () => {
+      setStorageNamespaceOverride(null);
+    };
+  }, [explicitQaFixtureMode]);
 
   const [user, setUser] = useState<UserProfile>(boot.userSnap.value);
   const userRef = useRef<UserProfile>(boot.userSnap.value);
@@ -506,10 +661,42 @@ export function App() {
     []
   );
 
+  const [learningEntry, setLearningEntry] = useState<{
+    ownerUserId: string;
+    state: LearningProgressState;
+  }>(() => ({
+    ownerUserId: boot.userSnap.value.id,
+    state: boot.initialLearning,
+  }));
+  const learningEntryRef = useRef(learningEntry);
+  learningEntryRef.current = learningEntry;
+
+  const updateLearningState = useCallback(
+    (updater: (prev: LearningProgressState) => LearningProgressState) => {
+      setLearningEntry((prev) => {
+        const nextState = updater(prev.state);
+        if (nextState === prev.state) return prev;
+        const nextEntry = { ownerUserId: prev.ownerUserId, state: nextState };
+        learningEntryRef.current = nextEntry;
+        return nextEntry;
+      });
+    },
+    []
+  );
+
+  // Track deliberate active study source reported by Learn, Practice, and Dictionary
+  const [learnStudySource, setLearnStudySource] = useState<ActiveStudySource>('none');
+  const [practiceStudyState, setPracticeStudyState] = useState<{
+    active: boolean;
+    cameraRequesting: boolean;
+  }>({ active: false, cameraRequesting: false });
+  const [dictClipPlaying, setDictClipPlaying] = useState<boolean>(false);
+
   // Track last loaded/persisted snapshot per domain so initial mount never writes
   const lastSavedSettingsJsonRef = useRef<string>(JSON.stringify(boot.settingsSnap.value));
   const lastSavedProgressJsonRef = useRef<string>(serializeProgress(boot.progressSnap.value));
   const lastSavedCompanionStateRef = useRef<CompanionState>(boot.initialCompanion);
+  const lastSavedLearningStateRef = useRef<LearningProgressState>(boot.initialLearning);
 
   const [activeTab, setActiveTab] = useState<AppDestination>('learn');
   const [navDirection, setNavDirection] = useState<'forward' | 'backward' | 'none'>('none');
@@ -794,6 +981,7 @@ export function App() {
       updateDomainHealth('companion', {
         readStatus: 'ok',
         writeStatus: 'ok',
+        rawFingerprint: JSON.stringify(companionEntry.state),
         dirtyInMemory: false,
       });
     } else {
@@ -803,6 +991,39 @@ export function App() {
       });
     }
   }, [companionEntry, user.id, updateDomainHealth]);
+
+  // Persist learning state strictly under its matching ownerUserId & never over unreadable records
+  useEffect(() => {
+    if (learningEntry.ownerUserId !== user.id) {
+      if (learningEntry.state !== lastSavedLearningStateRef.current) {
+        updateDomainHealth('learning', { writeProtected: true, dirtyInMemory: true });
+      }
+      return;
+    }
+    if (learningEntry.state === lastSavedLearningStateRef.current) return;
+    if (
+      domainHealthRef.current.user.writeProtected ||
+      domainHealthRef.current.learning.writeProtected
+    ) {
+      updateDomainHealth('learning', { dirtyInMemory: true });
+      return;
+    }
+    const res = saveLearningState(learningEntry.ownerUserId, learningEntry.state);
+    if (res.ok) {
+      lastSavedLearningStateRef.current = learningEntry.state;
+      updateDomainHealth('learning', {
+        readStatus: 'ok',
+        writeStatus: 'ok',
+        rawFingerprint: JSON.stringify(learningEntry.state),
+        dirtyInMemory: false,
+      });
+    } else {
+      updateDomainHealth('learning', {
+        writeStatus: res.status,
+        dirtyInMemory: true,
+      });
+    }
+  }, [learningEntry, user.id, updateDomainHealth]);
 
   // Reconcile lesson & world unlocks whenever lessons/chests advance
   useEffect(() => {
@@ -816,7 +1037,7 @@ export function App() {
     });
   }, [completedLessons, claimedChests, updateCompanionState]);
 
-  // Active foreground study timer on Learn & Practice (no storage reads on ticks)
+  // Deliberate foreground study timer (excludes idle maps, hidden tabs, overlays, and pending camera prompts)
   const handleTimerTick = useCallback(
     (seconds: number) => {
       updateCompanionState((prev) => recordStudySeconds(prev, seconds));
@@ -824,11 +1045,32 @@ export function App() {
     [updateCompanionState]
   );
 
+  const activeStudySource: ActiveStudySource =
+    activeTab === 'learn'
+      ? learnStudySource
+      : activeTab === 'camera'
+        ? practiceStudyState.active
+          ? 'practice-active'
+          : 'none'
+        : activeTab === 'dictionary'
+          ? dictClipPlaying
+            ? 'dictionary-playback'
+            : 'none'
+          : 'none';
+
+  const hasConflictBanner = Object.values(domainHealth).some((h) => h.conflictDetected) && !conflictDismissed;
+  const hasBlockingOverlay =
+    showOnboarding ||
+    showSettingsView ||
+    showAuthModal ||
+    showWardrobe ||
+    hasConflictBanner;
+
   useForegroundStudyTimer({
-    active:
-      !showOnboarding &&
-      !showSettingsView &&
-      (activeTab === 'learn' || activeTab === 'camera'),
+    active: activeStudySource !== 'none',
+    source: activeStudySource,
+    hasBlockingOverlay,
+    cameraRequesting: activeTab === 'camera' && practiceStudyState.cameraRequesting,
     onTickSeconds: handleTimerTick,
   });
 
@@ -887,6 +1129,19 @@ export function App() {
       companionEntryRef.current = nextEntry;
       setCompanionEntry(nextEntry);
       updateDomainHealth('companion', createDomainHealth(loaded.status, loaded.rawFingerprint));
+
+      const loadedLearning = loadLearningSnapshot(nextUser.id);
+      const nextLearningEntry = {
+        ownerUserId: loadedLearning.ownerUserId,
+        state: loadedLearning.value,
+      };
+      lastSavedLearningStateRef.current = loadedLearning.value;
+      learningEntryRef.current = nextLearningEntry;
+      setLearningEntry(nextLearningEntry);
+      updateDomainHealth(
+        'learning',
+        createDomainHealth(loadedLearning.status, loadedLearning.rawFingerprint)
+      );
     }
 
     userRef.current = nextUser;
@@ -1121,6 +1376,7 @@ export function App() {
     // Coordinate user and companion recovery together so final profile ID is resolved BEFORE reading its companion
     const curUser = userRef.current;
     const curCompanionEntry = companionEntryRef.current;
+    const curLearningEntry = learningEntryRef.current;
     const syncUnlocksFor = (state: CompanionState) =>
       syncLessonAndWorldUnlocks(state, {
         completedLessons: effectiveCompletedLessons,
@@ -1131,7 +1387,7 @@ export function App() {
     pending.user = userSnap;
 
     if (isWriteProtectedStatus(userSnap.status)) {
-      // User identity still unreadable — keep BOTH user and companion write-protected without reading guest's key
+      // User identity still unreadable — keep user, companion, and learning write-protected without reading guest's key
       updateDomainHealth('user', {
         readStatus: userSnap.status,
         rawFingerprint: userSnap.rawFingerprint,
@@ -1142,24 +1398,32 @@ export function App() {
         writeProtected: true,
         conflictDetected: false,
       });
+      updateDomainHealth('learning', {
+        writeProtected: true,
+        conflictDetected: false,
+      });
     } else {
       const resolvedDiskUser: UserProfile =
         userSnap.status === 'ok' ? userSnap.value : { ...DEFAULT_USER };
       const resolvedDiskUserId = resolvedDiskUser.id;
       const diskCompanionSnap = loadCompanionSnapshot(resolvedDiskUserId);
+      const diskLearningSnap = loadLearningSnapshot(resolvedDiskUserId);
       pending.companion = diskCompanionSnap;
+      pending.learning = diskLearningSnap;
 
       const userDirty = curHealth.user.dirtyInMemory;
       const companionDirty = curHealth.companion.dirtyInMemory;
+      const learningDirty = curHealth.learning.dirtyInMemory;
       const ownerWillChange =
         resolvedDiskUserId !== curCompanionEntry.ownerUserId ||
+        resolvedDiskUserId !== curLearningEntry.ownerUserId ||
         resolvedDiskUserId !== curUser.id;
       const userDiffersFromDisk =
         userSnap.status === 'ok' &&
         JSON.stringify(resolvedDiskUser) !== JSON.stringify(curUser);
       const userHasConflict = wasDomainUnhealthy('user') && userDirty && userDiffersFromDisk;
 
-      if (userHasConflict || (ownerWillChange && companionDirty)) {
+      if (userHasConflict || (ownerWillChange && (companionDirty || learningDirty))) {
         // Never assign temporary guest edits to a different owner or silently drop dirty changes
         anyConflict = true;
         updateDomainHealth('user', {
@@ -1171,6 +1435,12 @@ export function App() {
         updateDomainHealth('companion', {
           readStatus: diskCompanionSnap.status,
           rawFingerprint: diskCompanionSnap.rawFingerprint,
+          writeProtected: true,
+          conflictDetected: true,
+        });
+        updateDomainHealth('learning', {
+          readStatus: diskLearningSnap.status,
+          rawFingerprint: diskLearningSnap.rawFingerprint,
           writeProtected: true,
           conflictDetected: true,
         });
@@ -1227,6 +1497,97 @@ export function App() {
 
         // Now cleanly transition companion for finalUserId
         const finalUserId = userRef.current.id;
+        // Also cleanly transition learning state for finalUserId matching companion's 3-branch safety logic
+        if (ownerWillChange || wasDomainUnhealthy('learning')) {
+          if (isWriteProtectedStatus(diskLearningSnap.status)) {
+            if (ownerWillChange) {
+              const defLearning = createDefaultLearningState();
+              lastSavedLearningStateRef.current = defLearning;
+              const nextLearningEntry = { ownerUserId: finalUserId, state: defLearning };
+              learningEntryRef.current = nextLearningEntry;
+              setLearningEntry(nextLearningEntry);
+              updateDomainHealth(
+                'learning',
+                createDomainHealth(diskLearningSnap.status, diskLearningSnap.rawFingerprint)
+              );
+            } else {
+              updateDomainHealth('learning', {
+                readStatus: diskLearningSnap.status,
+                rawFingerprint: diskLearningSnap.rawFingerprint,
+                writeProtected: true,
+                conflictDetected: false,
+              });
+            }
+          } else if (diskLearningSnap.status === 'ok') {
+            if (
+              !ownerWillChange &&
+              learningDirty &&
+              JSON.stringify(diskLearningSnap.value) !== JSON.stringify(learningEntryRef.current.state)
+            ) {
+              anyConflict = true;
+              updateDomainHealth('learning', {
+                readStatus: 'ok',
+                rawFingerprint: diskLearningSnap.rawFingerprint,
+                writeProtected: true,
+                conflictDetected: true,
+              });
+            } else {
+              const nextLearningEntry = {
+                ownerUserId: diskLearningSnap.ownerUserId,
+                state: diskLearningSnap.value,
+              };
+              lastSavedLearningStateRef.current = diskLearningSnap.value;
+              learningEntryRef.current = nextLearningEntry;
+              setLearningEntry(nextLearningEntry);
+              updateDomainHealth('learning', {
+                readStatus: 'ok',
+                writeStatus: 'ok',
+                rawFingerprint: diskLearningSnap.rawFingerprint,
+                writeProtected: false,
+                dirtyInMemory: false,
+                conflictDetected: false,
+              });
+            }
+          } else {
+            // diskLearningSnap.status === 'missing'
+            if (!ownerWillChange && learningDirty) {
+              const wLearn = saveLearningState(finalUserId, learningEntryRef.current.state);
+              if (wLearn.ok) {
+                lastSavedLearningStateRef.current = learningEntryRef.current.state;
+                updateDomainHealth('learning', {
+                  readStatus: 'ok',
+                  writeStatus: 'ok',
+                  rawFingerprint: JSON.stringify(learningEntryRef.current.state),
+                  writeProtected: false,
+                  dirtyInMemory: false,
+                  conflictDetected: false,
+                });
+              } else {
+                updateDomainHealth('learning', {
+                  readStatus: 'missing',
+                  writeStatus: wLearn.status,
+                  writeProtected: false,
+                  dirtyInMemory: true,
+                  conflictDetected: false,
+                });
+              }
+            } else {
+              const defLearning = createDefaultLearningState();
+              lastSavedLearningStateRef.current = defLearning;
+              const nextLearningEntry = { ownerUserId: finalUserId, state: defLearning };
+              learningEntryRef.current = nextLearningEntry;
+              setLearningEntry(nextLearningEntry);
+              updateDomainHealth('learning', {
+                readStatus: 'missing',
+                writeStatus: 'ok',
+                rawFingerprint: null,
+                writeProtected: false,
+                dirtyInMemory: false,
+                conflictDetected: false,
+              });
+            }
+          }
+        }
         if (ownerWillChange || wasDomainUnhealthy('companion')) {
           if (isWriteProtectedStatus(diskCompanionSnap.status)) {
             if (ownerWillChange) {
@@ -1476,6 +1837,58 @@ export function App() {
           }
         }
 
+        if (
+          curHealth.learning.conflictDetected ||
+          learningEntryRef.current.ownerUserId !== finalUserId ||
+          curHealth.learning.writeProtected
+        ) {
+          const targetLearnSnap =
+            pending.learning && pending.learning.ownerUserId === finalUserId
+              ? pending.learning
+              : loadLearningSnapshot(finalUserId);
+          if (targetLearnSnap.status === 'ok') {
+            lastSavedLearningStateRef.current = targetLearnSnap.value;
+            const nextLearningEntry = {
+              ownerUserId: targetLearnSnap.ownerUserId,
+              state: targetLearnSnap.value,
+            };
+            learningEntryRef.current = nextLearningEntry;
+            setLearningEntry(nextLearningEntry);
+            updateDomainHealth('learning', {
+              readStatus: 'ok',
+              writeStatus: 'ok',
+              rawFingerprint: targetLearnSnap.rawFingerprint,
+              writeProtected: false,
+              dirtyInMemory: false,
+              conflictDetected: false,
+            });
+          } else if (targetLearnSnap.status === 'missing') {
+            const defLearning = createDefaultLearningState();
+            lastSavedLearningStateRef.current = defLearning;
+            const nextLearningEntry = { ownerUserId: finalUserId, state: defLearning };
+            learningEntryRef.current = nextLearningEntry;
+            setLearningEntry(nextLearningEntry);
+            updateDomainHealth('learning', {
+              readStatus: 'missing',
+              writeStatus: 'ok',
+              rawFingerprint: null,
+              writeProtected: false,
+              dirtyInMemory: false,
+              conflictDetected: false,
+            });
+          } else {
+            const defLearning = createDefaultLearningState();
+            lastSavedLearningStateRef.current = defLearning;
+            const nextLearningEntry = { ownerUserId: finalUserId, state: defLearning };
+            learningEntryRef.current = nextLearningEntry;
+            setLearningEntry(nextLearningEntry);
+            updateDomainHealth(
+              'learning',
+              createDomainHealth(targetLearnSnap.status, targetLearnSnap.rawFingerprint)
+            );
+          }
+        }
+
         pendingRecoveryRef.current = {};
         setExternalStorageError(false);
         setConflictDismissed(false);
@@ -1628,6 +2041,73 @@ export function App() {
         }
       }
 
+      if (curHealth.learning.conflictDetected) {
+        const curLearningEntry = learningEntryRef.current;
+        const activeId = userRef.current.id;
+        // Enforce owner guard: never persist temporary edits to a different owner's key
+        if (userWriteOk && curLearningEntry.ownerUserId === activeId) {
+          if (curHealth.learning.dirtyInMemory) {
+            const w = saveLearningState(curLearningEntry.ownerUserId, curLearningEntry.state);
+            if (w.ok) {
+              lastSavedLearningStateRef.current = curLearningEntry.state;
+              updateDomainHealth('learning', {
+                readStatus: 'ok',
+                writeStatus: 'ok',
+                rawFingerprint: JSON.stringify(curLearningEntry.state),
+                writeProtected: false,
+                dirtyInMemory: false,
+                conflictDetected: false,
+              });
+            } else {
+              updateDomainHealth('learning', { writeStatus: w.status, conflictDetected: false });
+            }
+          } else {
+            const loaded = loadLearningSnapshot(activeId);
+            if (loaded.status === 'ok') {
+              lastSavedLearningStateRef.current = loaded.value;
+              const nextLearningEntry = {
+                ownerUserId: loaded.ownerUserId,
+                state: loaded.value,
+              };
+              learningEntryRef.current = nextLearningEntry;
+              setLearningEntry(nextLearningEntry);
+              updateDomainHealth('learning', {
+                readStatus: 'ok',
+                writeStatus: 'ok',
+                rawFingerprint: loaded.rawFingerprint,
+                writeProtected: false,
+                dirtyInMemory: false,
+                conflictDetected: false,
+              });
+            } else if (loaded.status === 'missing') {
+              const defLearning = createDefaultLearningState();
+              lastSavedLearningStateRef.current = defLearning;
+              const nextLearningEntry = { ownerUserId: activeId, state: defLearning };
+              learningEntryRef.current = nextLearningEntry;
+              setLearningEntry(nextLearningEntry);
+              updateDomainHealth('learning', {
+                readStatus: 'missing',
+                writeStatus: 'ok',
+                rawFingerprint: null,
+                writeProtected: false,
+                dirtyInMemory: false,
+                conflictDetected: false,
+              });
+            } else {
+              updateDomainHealth(
+                'learning',
+                createDomainHealth(loaded.status, loaded.rawFingerprint)
+              );
+            }
+          }
+        } else {
+          updateDomainHealth('learning', {
+            writeProtected: true,
+            conflictDetected: false,
+          });
+        }
+      }
+
       pendingRecoveryRef.current = {};
       setConflictDismissed(false);
     },
@@ -1650,7 +2130,6 @@ export function App() {
     xpEarned: number,
     gemsEarned: number
   ) => {
-    setHearts((h) => Math.min(5, h + 1));
     const alreadyDone = completedLessonsRef.current.includes(lessonId);
     if (alreadyDone) {
       return {
@@ -1712,6 +2191,18 @@ export function App() {
     setClaimedChests(nextChests);
     setGems((g) => g + bonusGems);
 
+    updateLearningState((prev) => {
+      const existing = prev.trackChests.thsl ?? [];
+      if (existing.includes(level)) return prev;
+      return {
+        ...prev,
+        trackChests: {
+          ...prev.trackChests,
+          thsl: [...existing, level],
+        },
+      };
+    });
+
     const synced = syncLessonAndWorldUnlocks(companionEntryRef.current.state, {
       completedLessons: completedLessonsRef.current,
       claimedChests: nextChests,
@@ -1732,24 +2223,6 @@ export function App() {
     };
   };
 
-  const handleRecordQuizOutcome = (opts: {
-    system: SignSystem;
-    signId: string;
-    correct: boolean;
-  }) => {
-    const outcome = recordQuizOutcome(companionEntryRef.current.state, opts);
-    updateCompanionState(() => outcome.nextState);
-    if (outcome.blossomAdded) {
-      const key = outcome.blossomAdded.key;
-      setNewlyBloomedKeys((prev) => (prev.includes(key) ? prev : [...prev, key]));
-    }
-    return {
-      blossomAdded: Boolean(outcome.blossomAdded),
-      blossomKey: outcome.blossomAdded?.key ?? null,
-      unlockedNow: outcome.unlockedNow,
-    };
-  };
-
   const handleGoToPractice = (ctx: PracticeLaunchContext) => {
     const nextLaunchNonce = ++practiceLaunchNonceRef.current;
     setPracticeContext({ ...ctx, launchNonce: nextLaunchNonce });
@@ -1761,11 +2234,89 @@ export function App() {
     });
   };
 
+  const handleSettleSession = useCallback(
+    (completedSession: LearningSessionState): SettleSessionResult => {
+      const res = settleCompletedSession({
+        learning: learningEntryRef.current.state,
+        companion: companionEntryRef.current.state,
+        session: completedSession,
+      });
+      if (!res.alreadySettled) {
+        updateLearningState(() => res.nextLearning);
+        updateCompanionState(() => res.nextCompanion);
+        if (res.blossomsAdded.length > 0) {
+          setNewlyBloomedKeys((prev) => {
+            const set = new Set(prev);
+            for (const b of res.blossomsAdded) set.add(b.key);
+            return Array.from(set);
+          });
+        }
+      }
+      return res;
+    },
+    [updateLearningState, updateCompanionState]
+  );
+
+  const handleSaveAttemptCheckpoint = useCallback(
+    (sys: SignSystem, checkpoint: PersistedAttemptCheckpoint | null) => {
+      updateLearningState((prev) => {
+        const nextActive = { ...prev.activeAttempt };
+        if (checkpoint) {
+          nextActive[sys] = checkpoint;
+        } else {
+          if (!nextActive[sys]) return prev;
+          delete nextActive[sys];
+        }
+        return { ...prev, activeAttempt: nextActive };
+      });
+    },
+    [updateLearningState]
+  );
+
   const handleResetScoped = (scopes: ResetScopes) => {
     playTap();
-    clearOwnedStorage(scopes, companionEntryRef.current.ownerUserId);
+    const ownerId = companionEntryRef.current.ownerUserId;
+    const ownerProtected =
+      domainHealthRef.current.user.writeProtected || ownerId !== userRef.current.id;
+
+    if (!ownerProtected) {
+      clearOwnedStorage(scopes, ownerId);
+    } else {
+      clearOwnedStorage(
+        {
+          settings: scopes.settings && !domainHealthRef.current.settings.writeProtected,
+          onboarding: scopes.onboarding && !domainHealthRef.current.onboarding.writeProtected,
+        },
+        ownerId
+      );
+    }
 
     if (scopes.progress) {
+      const resetLearning = createResetLearningState();
+      if (ownerProtected) {
+        // Keep protected user/owner disk records untouched byte-for-byte.
+        updateLearningState(() => resetLearning);
+        updateDomainHealth('learning', { writeProtected: true, dirtyInMemory: true });
+      } else {
+        // Persist durable per-owner reset boundary so later writes/reloads never re-import untouched companion.firstTryCompleted or legacy progress.
+        const wLearn = saveLearningState(ownerId, resetLearning);
+        lastSavedLearningStateRef.current = resetLearning;
+        updateLearningState(() => resetLearning);
+        updateDomainHealth(
+          'learning',
+          wLearn.ok
+            ? createDomainHealth('ok', JSON.stringify(resetLearning))
+            : {
+                readStatus: 'missing',
+                writeStatus: wLearn.status,
+                rawFingerprint: null,
+                writeProtected: false,
+                dirtyInMemory: true,
+                conflictDetected: false,
+              }
+        );
+      }
+
       lastSavedProgressJsonRef.current = serializeProgress(DEFAULT_PROGRESS);
       setCompletedLessons(DEFAULT_PROGRESS.completedLessons);
       setClaimedChests(DEFAULT_PROGRESS.claimedChests);
@@ -1775,14 +2326,62 @@ export function App() {
       setHearts(DEFAULT_PROGRESS.hearts);
       setStreak(DEFAULT_PROGRESS.streak);
       setHasSwitchedSystem(false);
-      updateDomainHealth('progress', createDomainHealth('missing', null));
+      updateDomainHealth(
+        'progress',
+        !ownerProtected ? createDomainHealth('missing', null) : { dirtyInMemory: true }
+      );
+
+      setLearnExpandedLevel(undefined);
+      setInitialLevelOverride(undefined);
+      setPendingLessonReturn(null);
+      setPracticeContext((prev) =>
+        prev.lessonReturn ? { ...prev, lessonReturn: undefined } : prev
+      );
+
+      // Clear only obsolete lesson resume pointers on companion when keeping companion data.
+      if (!scopes.companion) {
+        const curCompEntry = companionEntryRef.current;
+        const clearedCompanion = clearCompanionResume(curCompEntry.state);
+        if (clearedCompanion !== curCompEntry.state) {
+          const compHealth = domainHealthRef.current.companion;
+          if (ownerProtected) {
+            updateCompanionState(() => clearedCompanion);
+            updateDomainHealth('companion', { writeProtected: true, dirtyInMemory: true });
+          } else if (compHealth.writeProtected) {
+            // Preserve protected (malformed/future-schema/conflicted) disk companion byte-for-byte.
+            updateCompanionState(() => clearedCompanion);
+            updateDomainHealth('companion', { dirtyInMemory: true });
+          } else {
+            const wComp = saveCompanionState(curCompEntry.ownerUserId, clearedCompanion);
+            lastSavedCompanionStateRef.current = clearedCompanion;
+            updateCompanionState(() => clearedCompanion);
+            if (wComp.ok) {
+              updateDomainHealth('companion', {
+                readStatus: 'ok',
+                writeStatus: 'ok',
+                rawFingerprint: JSON.stringify(clearedCompanion),
+                dirtyInMemory: false,
+              });
+            } else {
+              updateDomainHealth('companion', {
+                writeStatus: wComp.status,
+                dirtyInMemory: true,
+              });
+            }
+          }
+        }
+      }
     }
 
     if (scopes.companion) {
       const nextCompanion = createDefaultCompanionState();
-      lastSavedCompanionStateRef.current = nextCompanion;
       updateCompanionState(() => nextCompanion);
-      updateDomainHealth('companion', createDomainHealth('missing', null));
+      if (!ownerProtected) {
+        lastSavedCompanionStateRef.current = nextCompanion;
+        updateDomainHealth('companion', createDomainHealth('missing', null));
+      } else {
+        updateDomainHealth('companion', { writeProtected: true, dirtyInMemory: true });
+      }
     }
 
     if (scopes.settings) {
@@ -1805,7 +2404,7 @@ export function App() {
   };
 
   const openDictionarySign = (sId: string, sys: SignSystem) => {
-    const entry = SIGN_ENTRIES.find((s) => s.id === sId);
+    const entry = activeCatalog.find((s) => s.id === sId);
     const hasClip = entry ? resolveSignMedia(entry, sys).hasVideo : false;
     const nextDetailNonce = ++detailOpenNonceRef.current;
     if (sys !== signSystem) setSignSystem(sys);
@@ -1822,7 +2421,8 @@ export function App() {
   const todayStudySeconds =
     companion.studySecondsByDay[toLocalDayKey()] ?? 0;
 
-  const ownerMismatch = companionEntry.ownerUserId !== user.id;
+  const ownerMismatch =
+    companionEntry.ownerUserId !== user.id || learningEntry.ownerUserId !== user.id;
   const storageBanner = useMemo(
     () =>
       computeStorageBanner(
@@ -1856,6 +2456,25 @@ export function App() {
         id="ks-app-frame"
         className="relative flex h-full w-full max-w-[430px] flex-col overflow-hidden bg-ks-canvas text-ks-ink [transform:translateZ(0)] min-[480px]:max-h-[860px] min-[480px]:rounded-[28px] min-[480px]:border-2 min-[480px]:border-[#D2DFC2] min-[480px]:shadow-[0_24px_64px_-16px_rgba(44,52,36,0.18),0_4px_16px_-4px_rgba(44,52,36,0.08)]"
       >
+        {urlFixtureMode && (
+          <div
+            role="status"
+            data-qa-fixture-banner={urlFixtureMode}
+            data-qa-storage-namespace={getActiveStorageNamespace() ?? 'default'}
+            className="shrink-0 border-b border-ks-reward-depth bg-ks-reward-soft px-3 py-1 text-center text-[11px] font-bold text-ks-reward-ink"
+          >
+            {settings.uiLanguage === 'en'
+              ? `Synthetic QA Fixture (${urlFixtureMode}) — not real Deaf educator approval`
+              : `ข้อมูลจำลองสำหรับทดสอบ (${urlFixtureMode}) — ไม่ใช่การรับรองภาษามือจริง`}
+          </div>
+        )}
+        {fixtureLoading ? (
+          <div className="flex flex-1 items-center justify-center p-6">
+            <p role="status" className="text-sm font-bold text-ks-ink">
+              {settings.uiLanguage === 'en' ? 'Loading fixture…' : 'กำลังโหลดชุดข้อมูลจำลอง…'}
+            </p>
+          </div>
+        ) : (
         <AppShell
         activeTab={activeTab}
         navDirection={navDirection}
@@ -1907,25 +2526,27 @@ export function App() {
                 onChangeSignSystem={switchSignSystem}
                 completedLessons={completedLessons}
                 claimedChests={claimedChests}
-                hearts={hearts}
                 dailyGoalMinutes={settings.dailyGoalMinutes}
                 todayStudySeconds={todayStudySeconds}
                 defaultSlowVideo={settings.defaultSlowVideo}
                 reducedMotion={effectiveReducedMotion}
                 companion={companion}
+                learningState={learningEntry.state}
+                signEntries={activeCatalog}
+                qaSeedOverride={urlQaSeed}
                 initialLevelOverride={initialLevelOverride}
                 expandedLevel={learnExpandedLevel}
                 onExpandedLevelChange={setLearnExpandedLevel}
                 triggerReviewNonce={triggerReviewNonce}
                 pendingLessonReturn={pendingLessonReturn}
                 onConsumeLessonReturn={() => setPendingLessonReturn(null)}
-                onLoseHeart={() => setHearts((h) => Math.max(1, h - 1))}
                 onCompleteLesson={handleCompleteLesson}
                 onClaimChest={handleClaimChest}
                 onToggleSaveSign={(sys, sId) =>
                   updateCompanionState((prev) => toggleSavedSign(prev, sys, sId))
                 }
-                onRecordQuizOutcome={handleRecordQuizOutcome}
+                onSettleSession={handleSettleSession}
+                onSaveAttemptCheckpoint={handleSaveAttemptCheckpoint}
                 onSaveResume={(sys, lessonId, signId, stepIdx) =>
                   updateCompanionState((prev) => ({
                     ...prev,
@@ -1947,9 +2568,11 @@ export function App() {
                   setDictionaryFilterState((prev) => ({ ...prev, scope: 'saved' }));
                   switchTabPreservingScroll('dictionary', { intent: 'restore-tab' });
                 }}
+                onOpenSignInDictionary={(sId, sys) => openDictionarySign(sId, sys)}
                 onOpenPond={() => switchTabPreservingScroll('profile', { intent: 'restore-tab' })}
                 onOpenWardrobe={openWardrobeTo}
                 onImmersiveChange={setImmersiveLesson}
+                onStudyActivityChange={setLearnStudySource}
               />
             )}
 
@@ -1959,6 +2582,8 @@ export function App() {
                 practiceContext={practiceContext}
                 uiLanguage={settings.uiLanguage}
                 reducedMotion={effectiveReducedMotion}
+                signEntries={activeCatalog}
+                onPracticeActivityChange={setPracticeStudyState}
                 tokens={tokens}
                 customWords={customWords}
                 onAddToken={(sId) =>
@@ -2040,6 +2665,8 @@ export function App() {
                 recentKeys={companion.recent}
                 filterState={dictionaryFilterState}
                 onChangeFilterState={setDictionaryFilterState}
+                signEntries={activeCatalog}
+                onPlaybackActivityChange={setDictClipPlaying}
                 onToggleSaveSign={(sys, sId) =>
                   updateCompanionState((prev) => toggleSavedSign(prev, sys, sId))
                 }
@@ -2077,6 +2704,8 @@ export function App() {
                 dailyGoalMinutes={settings.dailyGoalMinutes}
                 todayStudySeconds={todayStudySeconds}
                 companion={companion}
+                learningState={learningEntry.state}
+                signEntries={activeCatalog}
                 onClaimQuest={(id, xpR, gemR) => {
                   if (!claimedQuests.includes(id)) {
                     playWin();
@@ -2132,21 +2761,51 @@ export function App() {
           </Suspense>
         </ViewErrorBoundary>
       </AppShell>
+        )}
 
       {showOnboarding && (
         <DuoOnboarding
           uiLanguage={settings.uiLanguage}
           reducedMotion={effectiveReducedMotion}
           initialMode={onboardingInitialMode}
+          signEntries={activeCatalog}
           onComplete={handleCompleteOnboarding}
           onSkip={handleSkipOnboarding}
           onOpenDictionary={() => {
             handleSkipOnboarding();
             switchTabPreservingScroll('dictionary', { intent: 'restore-tab' });
           }}
-          onFirstTryComplete={() =>
-            updateCompanionState((prev) => ({ ...prev, firstTryCompleted: true }))
-          }
+          onFirstTryComplete={() => {
+            updateCompanionState((prev) => ({ ...prev, firstTryCompleted: true }));
+            updateLearningState((prev) => {
+              const guided = prev.onboardingGuidedSignIds.includes('hello')
+                ? prev.onboardingGuidedSignIds
+                : [...prev.onboardingGuidedSignIds, 'hello'];
+              const key = 'thsl:hello';
+              const existing = prev.signRecords[key];
+              if (existing && existing.status !== 'unseen') {
+                return { ...prev, onboardingGuidedSignIds: guided };
+              }
+              return {
+                ...prev,
+                onboardingGuidedSignIds: guided,
+                signRecords: {
+                  ...prev.signRecords,
+                  [key]: {
+                    key,
+                    system: 'thsl',
+                    signId: 'hello',
+                    status: 'guided-onboarding',
+                    exposureCount: 1,
+                    independentCount: 0,
+                    assistedCount: 0,
+                    delayedRecallCount: 0,
+                    lastOutcome: 'guided-onboarding',
+                  },
+                },
+              };
+            });
+          }}
         />
       )}
 

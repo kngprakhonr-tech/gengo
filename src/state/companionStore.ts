@@ -477,6 +477,14 @@ export function recordRecentSign(
   return { ...state, recent: nextRecent };
 }
 
+export function clearCompanionResume(state: CompanionState): CompanionState {
+  if (Object.keys(state.resume).length === 0) return state;
+  return {
+    ...state,
+    resume: {},
+  };
+}
+
 export function recordStudySeconds(
   state: CompanionState,
   secondsToAdd: number,
@@ -757,8 +765,14 @@ export const OWNED_STORAGE_KEYS = {
 export function clearOwnedStorage(scopes: ResetScopes, userId: string): string[] {
   const removed: string[] = [];
   const targets: string[] = [];
-  if (scopes.progress) targets.push(OWNED_STORAGE_KEYS.progress);
-  if (scopes.companion) targets.push(companionStorageKey(userId));
+  const safeId = userId.trim() || 'guest';
+  if (scopes.progress) {
+    targets.push(OWNED_STORAGE_KEYS.progress);
+    targets.push(`kerosign_learning_v1:${safeId}`);
+  }
+  if (scopes.companion) {
+    targets.push(companionStorageKey(userId));
+  }
   if (scopes.settings) targets.push(OWNED_STORAGE_KEYS.settings);
   if (scopes.onboarding) targets.push(OWNED_STORAGE_KEYS.onboarding);
 

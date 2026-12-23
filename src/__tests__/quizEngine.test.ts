@@ -56,15 +56,17 @@ describe('quizEngine', () => {
     expect(round.options).toHaveLength(1);
   });
 
-  it('varies normal quiz target across attempts rather than locking on index 0', () => {
+  it('includes all distinct targets in seeded order rather than locking on a single item', () => {
     const slice = SIGN_ENTRIES.slice(0, 4);
-    const chosen = new Set<string>();
+    const expectedIds = slice.map((s) => s.id).sort();
+    const firstChoices = new Set<string>();
     for (let i = 0; i < 12; i += 1) {
       const targets = selectQuizTargets(slice, 'learn', `attempt-${i}`);
-      expect(targets).toHaveLength(1);
-      chosen.add(targets[0].id);
+      expect(targets).toHaveLength(slice.length);
+      expect(targets.map((s) => s.id).sort()).toEqual(expectedIds);
+      firstChoices.add(targets[0].id);
     }
-    expect(chosen.size).toBeGreaterThan(1);
+    expect(firstChoices.size).toBeGreaterThan(1);
   });
 
   it('masks target words inside spoiler-safe text clues', () => {

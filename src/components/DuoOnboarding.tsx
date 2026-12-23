@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { BookOpen, CheckCircle2, ChevronLeft, Compass, SlidersHorizontal, Sparkles } from 'lucide-react';
 import { SIGN_ENTRIES } from '../data/signData';
-import { PlaybackSpeed, SignSystem, UiLanguage } from '../types/sign';
+import { PlaybackSpeed, SignEntry, SignSystem, UiLanguage } from '../types/sign';
 import { buildQuizRound } from '../utils/quizEngine';
 import { getUiCopy } from '../utils/i18n';
 import { playCorrect, playTap, playWin, playWrong } from '../utils/soundFx';
@@ -24,6 +24,7 @@ interface DuoOnboardingProps {
   uiLanguage?: UiLanguage;
   reducedMotion?: boolean;
   initialMode?: 'first-visit' | 'setup';
+  signEntries?: SignEntry[];
   onComplete: (result: OnboardingResult) => void;
   onSkip: () => void;
   onOpenDictionary?: () => void;
@@ -34,6 +35,7 @@ export const DuoOnboarding: React.FC<DuoOnboardingProps> = ({
   uiLanguage = 'th',
   reducedMotion = false,
   initialMode = 'first-visit',
+  signEntries = SIGN_ENTRIES,
   onComplete,
   onSkip,
   onOpenDictionary,
@@ -46,10 +48,10 @@ export const DuoOnboarding: React.FC<DuoOnboardingProps> = ({
     initialMode === 'setup' ? 'setup' : 'welcome'
   );
 
-  // Guided first sign state (verified ThSL "สวัสดี")
+  // Guided first sign state (honestly labeled as guided preview — not independent mastery)
   const firstSign = useMemo(
-    () => SIGN_ENTRIES.find((s) => s.id === 'hello') ?? SIGN_ENTRIES[0],
-    []
+    () => signEntries.find((s) => s.id === 'hello') ?? signEntries[0],
+    [signEntries]
   );
   const firstSignMedia = useMemo(() => resolveSignMedia(firstSign, 'thsl'), [firstSign]);
   const [firstPhase, setFirstPhase] = useState<'observe' | 'quiz' | 'done'>('observe');
@@ -71,12 +73,12 @@ export const DuoOnboarding: React.FC<DuoOnboardingProps> = ({
     () =>
       buildQuizRound({
         target: firstSign,
-        pool: SIGN_ENTRIES,
+        pool: signEntries,
         system: 'thsl',
         seed: 'onboarding-hello-1',
         optionCount: 4,
       }),
-    [firstSign]
+    [firstSign, signEntries]
   );
 
   const finishWithCurrent = () => {
@@ -114,7 +116,7 @@ export const DuoOnboarding: React.FC<DuoOnboardingProps> = ({
     >
       <div className="mx-auto flex h-full w-full flex-col px-4 pt-4 pb-[calc(16px+env(safe-area-inset-bottom,0px))]">
         {/* Top bar */}
-        <header className="flex shrink-0 items-center justify-between gap-3">
+        <header className="flex shrink-0 flex-wrap items-center justify-between gap-2">
           {flow === 'setup' && step > 0 ? (
             <button
               type="button"
@@ -185,7 +187,7 @@ export const DuoOnboarding: React.FC<DuoOnboardingProps> = ({
           {flow === 'welcome' && (
             <div className="ks-pane-enter grid grid-cols-1 gap-5 rounded-panel border-2 border-ks-border bg-ks-surface p-4">
               <div className="space-y-4">
-                <div className="flex items-center gap-3.5">
+                <div className="flex flex-wrap items-center gap-3.5">
                   <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-panel border-2 border-ks-border bg-ks-primary-soft">
                     <FrogSticker name="peace" size={56} reducedMotion={reducedMotion} decorative />
                   </div>
@@ -198,8 +200,8 @@ export const DuoOnboarding: React.FC<DuoOnboardingProps> = ({
 
                 <p className="text-sm font-medium leading-[1.375rem] text-ks-ink-secondary">
                   {uiLanguage === 'en'
-                    ? 'Watch one verified Thai Sign Language clip, slow it down, and try your first sign right away.'
-                    : 'สังเกตคลิปภาษามือไทย ปรับช้า 0.5× และลองฝึกคำแรกได้ทันทีโดยไม่ต้องสมัครบัญชี'}
+                    ? 'Preview one Thai Sign Language reference clip, slow it down to 0.5×, and try a guided walkthrough with no account required.'
+                    : 'สังเกตคลิปภาษามือไทย ปรับช้า 0.5× และลองทำตามทีละขั้นได้ทันทีโดยไม่ต้องสมัครบัญชี'}
                 </p>
 
                 <div className="space-y-2.5">
@@ -410,8 +412,8 @@ export const DuoOnboarding: React.FC<DuoOnboardingProps> = ({
                           <CheckCircle2 className="h-5 w-5 text-ks-primary-depth" aria-hidden="true" />
                           <span>
                             {uiLanguage === 'en'
-                              ? 'Great job! You recognized "Hello" in ThSL.'
-                              : 'เยี่ยมเลย คุณจดจำท่า "สวัสดี" ได้แล้ว'}
+                              ? 'Guided preview complete for "Hello" (not yet scored as independent recall).'
+                              : 'ลองดูตัวอย่างท่า “สวัสดี” แบบมีคำแนะนำแล้ว (ยังไม่นับว่าจำได้เอง)'}
                           </span>
                         </div>
                         <ActionButton
@@ -509,49 +511,34 @@ export const DuoOnboarding: React.FC<DuoOnboardingProps> = ({
                     <FrogSticker name="hero" size={56} reducedMotion={reducedMotion} decorative />
                     <h1 className="text-xl font-bold text-ks-ink">
                       {uiLanguage === 'en'
-                        ? 'Which sign track would you like first?'
-                        : 'อยากเริ่มฝึกภาษามือระบบไหนก่อน'}
+                        ? 'Your primary study track'
+                        : 'เส้นทางภาษามือหลักของคุณ'}
                     </h1>
                   </div>
                   <div className="space-y-3">
-                    {(
-                      [
-                        {
-                          id: 'thsl' as SignSystem,
-                          title: copy.systems.thslFull,
-                          sub:
-                            uiLanguage === 'en'
-                              ? 'Signs used in Thailand with TH-SL reference clips'
-                              : 'คำศัพท์ใช้ในไทย พร้อมคลิปอ้างอิงจาก TH-SL',
-                        },
-                        {
-                          id: 'isl' as SignSystem,
-                          title: copy.systems.islFull,
-                          sub: copy.systems.islReviewNote,
-                        },
-                      ] as const
-                    ).map((opt) => {
-                      const active = signSystem === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => {
-                            playTap();
-                            setSignSystem(opt.id);
-                          }}
-                          className={`ks-focus-ring flex min-h-[68px] w-full flex-col justify-center rounded-panel border-2 p-4 text-left transition-colors ${
-                            active
-                              ? 'border-ks-primary-depth bg-ks-primary-soft'
-                              : 'border-ks-border bg-white hover:bg-ks-surface-subtle'
-                          }`}
-                        >
-                          <div className="text-base font-bold text-ks-ink">{opt.title}</div>
-                          <div className="text-sm font-medium text-ks-ink-secondary">{opt.sub}</div>
-                        </button>
-                      );
-                    })}
+                    <button
+                      type="button"
+                      aria-pressed={signSystem === 'thsl'}
+                      onClick={() => {
+                        playTap();
+                        setSignSystem('thsl');
+                      }}
+                      className={`ks-focus-ring flex min-h-[68px] w-full flex-col justify-center rounded-panel border-2 p-4 text-left transition-colors ${
+                        signSystem === 'thsl'
+                          ? 'border-ks-primary-depth bg-ks-primary-soft'
+                          : 'border-ks-border bg-white hover:bg-ks-surface-subtle'
+                      }`}
+                    >
+                      <div className="text-base font-bold text-ks-ink">{copy.systems.thslFull}</div>
+                      <div className="text-sm font-medium text-ks-ink-secondary">
+                        {uiLanguage === 'en'
+                          ? 'Signs used in Thailand with TH-SL external reference links (review pending)'
+                          : 'คำศัพท์ใช้ในไทย พร้อมลิงก์คลิปอ้างอิงภายนอกจาก TH-SL (รอตรวจทาน)'}
+                      </div>
+                    </button>
+                    <p className="rounded-control border border-ks-border bg-ks-surface-subtle p-3 text-xs font-medium text-ks-ink-secondary">
+                      {copy.systems.islReviewNote}
+                    </p>
                   </div>
                 </div>
               )}

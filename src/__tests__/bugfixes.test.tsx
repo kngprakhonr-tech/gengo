@@ -7,6 +7,7 @@ import { DuoOnboarding } from '../components/DuoOnboarding';
 import { FrogSticker } from '../components/FrogSticker';
 import { SignStage } from '../components/SignStage';
 import { SIGN_ENTRIES } from '../data/signData';
+import { createApprovedSyntheticCatalog } from '../data/syntheticFixtures';
 import { companionStorageKey, createDefaultCompanionState, saveCompanionState } from '../state/companionStore';
 import { toLocalDayKey } from '../utils/calendar';
 import { prepareLetters } from '../utils/prepareLetters';
@@ -81,15 +82,17 @@ describe('post-phase6 bugfixes', () => {
 
     expect(container.textContent).not.toContain('International Sign');
 
-    const draftTab = Array.from(container.querySelectorAll('button[role="tab"]')).find((btn) =>
-      btn.textContent?.includes('รอตรวจ')
+    const draftToggle = container.querySelector<HTMLButtonElement>(
+      '[data-testid="pending-draft-toggle"]'
     );
-    expect(draftTab).toBeDefined();
+    expect(draftToggle).not.toBeNull();
+    expect(draftToggle!.getAttribute('aria-pressed')).toBe('false');
 
     await act(async () => {
-      draftTab!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      draftToggle!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
 
+    expect(draftToggle!.getAttribute('aria-pressed')).toBe('true');
     expect(container.textContent).toContain('International Sign');
     rectSpy.mockRestore();
   });
@@ -195,7 +198,7 @@ describe('post-phase6 bugfixes', () => {
     expect(container.querySelectorAll('input[type="radio"]:checked')).toHaveLength(0);
   });
 
-  it('displays the blossom unlock banner synchronously after completing a due review quiz in App', async () => {
+  it('displays the blossom unlock banner synchronously after completing a due review quiz for approved fixtures while keeping real unreviewed entries gated', async () => {
     localStorage.setItem('kerosign_onboarding_done_v1', '1');
     const yesterday = toLocalDayKey(new Date(Date.now() - 86400000));
     const seeded = createDefaultCompanionState();
@@ -206,8 +209,34 @@ describe('post-phase6 bugfixes', () => {
     };
     saveCompanionState('guest', seeded);
 
+    // 1) Real unreviewed SIGN_ENTRIES must stay strictly gated (no scored choices, 0 blossoms)
     await act(async () => {
       root.render(<App />);
+    });
+    const gatedReviewBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('ทบทวน 1 คำ')
+    );
+    expect(gatedReviewBtn).toBeDefined();
+    await act(async () => {
+      gatedReviewBtn!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(
+      container.querySelector('input[type="radio"][value="hello"]')
+    ).toBeNull();
+    expect(container.textContent).toContain('ลิงก์คลิปภายนอก · รอตรวจทาน');
+    expect(container.textContent).not.toContain('ดอกบัวบานที่สระเคโระแล้ว');
+
+    // 2) Approved synthetic fixture awards blossom synchronously upon honest settlement
+    await act(async () => {
+      root.unmount();
+    });
+    root = createRoot(container);
+    localStorage.clear();
+    localStorage.setItem('kerosign_onboarding_done_v1', '1');
+    saveCompanionState('guest', seeded);
+
+    await act(async () => {
+      root.render(<App signEntries={createApprovedSyntheticCatalog()} />);
     });
 
     const reviewBtn = Array.from(container.querySelectorAll('button')).find((b) =>
@@ -223,6 +252,13 @@ describe('post-phase6 bugfixes', () => {
       'input[type="radio"][value="hello"]'
     );
     expect(correctRadio).not.toBeNull();
+    const quizVideo = container.querySelector('video')!;
+    expect(quizVideo).not.toBeNull();
+    await act(async () => {
+      Object.defineProperty(quizVideo, 'readyState', { configurable: true, get: () => 2 });
+      Object.defineProperty(quizVideo, 'videoWidth', { configurable: true, get: () => 320 });
+      quizVideo.dispatchEvent(new Event('loadeddata'));
+    });
     await act(async () => {
       correctRadio!.click();
     });
@@ -235,7 +271,15 @@ describe('post-phase6 bugfixes', () => {
       submitBtn!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
 
-    expect(container.textContent).toContain('ปลดล็อกดอกบัวใหม่ที่สระเคโระแล้ว');
+    const finishBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('จบบทเรียน') || b.textContent?.includes('ดูสรุป')
+    );
+    expect(finishBtn).toBeDefined();
+    await act(async () => {
+      finishBtn!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+
+    expect(container.textContent).toContain('ดอกบัวบานที่สระเคโระแล้ว');
     expect(localStorage.getItem(companionStorageKey('guest'))).toContain('thsl:hello');
   });
 
@@ -282,6 +326,14 @@ describe('post-phase6 bugfixes', () => {
     await act(async () => {
       video!.dispatchEvent(new Event('playing'));
     });
+    // Without a real decodable video frame (readyState=0, videoWidth=0), loading overlay MUST stay visible
+    expect(container.textContent).toContain('กำลังโหลดคลิป…');
+
+    await act(async () => {
+      Object.defineProperty(video!, 'readyState', { configurable: true, get: () => 2 });
+      Object.defineProperty(video!, 'videoWidth', { configurable: true, get: () => 320 });
+      video!.dispatchEvent(new Event('loadeddata'));
+    });
     expect(container.textContent).not.toContain('กำลังโหลดคลิป…');
 
     // Re-render with a new inline onVideoError callback; loading must NOT reappear
@@ -300,6 +352,11 @@ describe('post-phase6 bugfixes', () => {
     expect(video.hasAttribute('loop')).toBe(false);
 
     const playSpy = vi.spyOn(video, 'play').mockResolvedValue(undefined);
+    Object.defineProperty(video, 'readyState', { configurable: true, get: () => 2 });
+    Object.defineProperty(video, 'videoWidth', { configurable: true, get: () => 320 });
+    await act(async () => {
+      video.dispatchEvent(new Event('loadeddata'));
+    });
     Object.defineProperty(video, 'ended', { value: true, configurable: true });
     Object.defineProperty(video, 'paused', { value: true, configurable: true });
     video.currentTime = 4.2;

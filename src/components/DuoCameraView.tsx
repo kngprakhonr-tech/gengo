@@ -47,6 +47,8 @@ interface DuoCameraViewProps {
   onOpenInDictionary: (signId: string) => void;
   onReturnBack?: () => void;
   onLogSelfPractice: (system: SignSystem, signId: string) => void;
+  signEntries?: SignEntry[];
+  onPracticeActivityChange?: (info: { active: boolean; cameraRequesting: boolean }) => void;
 }
 
 export const DuoCameraView: React.FC<DuoCameraViewProps> = ({
@@ -66,19 +68,21 @@ export const DuoCameraView: React.FC<DuoCameraViewProps> = ({
   onOpenInDictionary,
   onReturnBack,
   onLogSelfPractice,
+  signEntries = SIGN_ENTRIES,
+  onPracticeActivityChange,
 }) => {
   const copy = getUiCopy(uiLanguage);
   const { system, signId, speed, source, returnTarget } = practiceContext;
 
   const signMap = useMemo(() => {
     const m = new Map<string, SignEntry>();
-    SIGN_ENTRIES.forEach((s) => m.set(s.id, s));
+    signEntries.forEach((s) => m.set(s.id, s));
     return m;
-  }, []);
+  }, [signEntries]);
 
   const currentSign = useMemo(
-    () => signMap.get(signId) ?? SIGN_ENTRIES[0],
-    [signMap, signId]
+    () => signMap.get(signId) ?? signEntries[0],
+    [signMap, signId, signEntries]
   );
 
   const {
@@ -97,6 +101,7 @@ export const DuoCameraView: React.FC<DuoCameraViewProps> = ({
 
   const [narrowPane, setNarrowPane] = useState<'model' | 'mirror'>('model');
   const [watchOnlyMode, setWatchOnlyMode] = useState(false);
+  const [modelVideoPlaying, setModelVideoPlaying] = useState(false);
   const [replayToken, setReplayToken] = useState(0);
   const [showDetails, setShowDetails] = useState(false);
   const [practicedBanner, setPracticedBanner] = useState(false);
@@ -106,6 +111,29 @@ export const DuoCameraView: React.FC<DuoCameraViewProps> = ({
 
   const stageHeadingRef = useRef<HTMLDivElement | null>(null);
   const lastHandledLaunchNonceRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (!onPracticeActivityChange) return;
+    if (!isActiveTab) {
+      onPracticeActivityChange({ active: false, cameraRequesting: false });
+      return;
+    }
+    const requesting = cameraStatus === 'requesting';
+    const deliberateActive =
+      !requesting &&
+      (cameraStatus === 'live' || watchOnlyMode || modelVideoPlaying);
+    onPracticeActivityChange({
+      active: deliberateActive,
+      cameraRequesting: requesting,
+    });
+  }, [isActiveTab, cameraStatus, watchOnlyMode, modelVideoPlaying, onPracticeActivityChange]);
+
+  useEffect(() => {
+    return () => {
+      onPracticeActivityChange?.({ active: false, cameraRequesting: false });
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     setPracticedBanner(false);
@@ -399,6 +427,7 @@ export const DuoCameraView: React.FC<DuoCameraViewProps> = ({
         onSpeedChange={onSpeedChange}
         reducedMotion={reducedMotion}
         autoPlay={!reducedMotion}
+        onPlayingChange={setModelVideoPlaying}
         replayToken={replayToken}
       />
     </div>
@@ -450,9 +479,11 @@ export const DuoCameraView: React.FC<DuoCameraViewProps> = ({
               playTap();
               onToggleSignSystem();
             }}
-            className="ks-focus-ring min-h-[44px] rounded-control border-2 border-ks-border bg-ks-surface-subtle px-3 py-1.5 text-sm font-bold text-ks-ink"
+            className="ks-focus-ring min-h-[44px] rounded-control border-2 border-ks-border bg-ks-surface-subtle px-3 py-1.5 text-xs font-bold text-ks-ink"
           >
-            {system === 'thsl' ? copy.systems.thslShort : copy.systems.islShort} ⇄
+            {system === 'thsl'
+              ? copy.dictionary.openDraftNote
+              : copy.systems.returnToThsl}
           </button>
 
           <button
@@ -621,7 +652,7 @@ export const DuoCameraView: React.FC<DuoCameraViewProps> = ({
 
         {/* Sign chips to switch sign and optionally append word */}
         <div className="flex flex-wrap gap-2">
-          {SIGN_ENTRIES.slice(0, 12).map((s) => {
+          {signEntries.slice(0, 12).map((s) => {
             const active = s.id === currentSign.id;
             return (
               <button

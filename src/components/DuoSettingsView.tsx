@@ -14,7 +14,6 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { getSignSystemLabel } from '../utils/i18n';
 import { isBackendAuthConfigured, UserProfile } from '../services/api';
 import { ResetScopes } from '../state/companionStore';
 import { SignSystem, UiLanguage } from '../types/sign';
@@ -373,16 +372,30 @@ export const DuoSettingsView: React.FC<DuoSettingsViewProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-3 py-3.5">
               <div className="flex items-center gap-2.5">
                 <Globe className="h-5 w-5 text-ks-primary-depth" aria-hidden="true" />
-                <span className="text-sm font-bold text-ks-ink">
-                  {isEn ? 'Sign track' : 'ระบบภาษามือที่ฝึก'}
-                </span>
+                <div>
+                  <div className="text-sm font-bold text-ks-ink">
+                    {isEn ? 'Pending draft reference shelf' : 'คลังบันทึกร่างรอตรวจทาน'}
+                  </div>
+                  <div className="text-xs text-ks-ink-secondary">
+                    {isEn
+                      ? 'Reference only — unscored, separate from ThSL'
+                      : 'ดูประกอบเท่านั้น · ไม่นับคะแนนและแยกจากภาษามือไทย'}
+                  </div>
+                </div>
               </div>
               <button
                 type="button"
+                aria-pressed={signSystem === 'isl'}
                 onClick={onToggleSignSystem}
                 className="ks-focus-ring min-h-[44px] rounded-control border-2 border-ks-border bg-ks-primary-soft px-3.5 py-1.5 text-xs font-bold text-ks-ink"
               >
-                {getSignSystemLabel(signSystem, settings.uiLanguage)}
+                {signSystem === 'isl'
+                  ? isEn
+                    ? 'Return to ThSL'
+                    : 'กลับสู่ภาษามือไทย (ThSL)'
+                  : isEn
+                    ? 'Browse draft notes'
+                    : 'เปิดดูบันทึกร่าง'}
               </button>
             </div>
 
@@ -602,26 +615,26 @@ export const DuoSettingsView: React.FC<DuoSettingsViewProps> = ({
                 {
                   key: 'progress' as const,
                   label: isEn
-                    ? 'Lesson progress, XP, gems & quests (kerosign_progress_v1)'
-                    : 'ความคืบหน้าบทเรียน แต้ม XP อัญมณี (kerosign_progress_v1)',
+                    ? 'Lesson activity, per-sign checks, active attempts, XP & gems'
+                    : 'ประวัติกิจกรรมบทเรียน ผลการจำคำศัพท์ แบบฝึกที่ค้างไว้ XP และอัญมณี',
                 },
                 {
                   key: 'companion' as const,
                   label: isEn
-                    ? `Pond blossoms, wardrobe, saved signs & review queue (kerosign_companion_v1:${user.id})`
-                    : `สระเคโระ ดอกบัว ชุดที่ปลดล็อก คำที่บันทึก และตารางทบทวน (kerosign_companion_v1:${user.id})`,
+                    ? 'Pond blossoms, wardrobe, saved signs & review queue'
+                    : 'สระเคโระ ดอกบัว ชุดที่ปลดล็อก คำที่บันทึก และตารางทบทวน',
                 },
                 {
                   key: 'settings' as const,
                   label: isEn
-                    ? 'Display, language & study goal preferences (kerosign_settings_v1)'
-                    : 'การตั้งค่าภาษา เป้าหมาย และขนาดอักษร (kerosign_settings_v1)',
+                    ? 'Display, language & study goal preferences'
+                    : 'การตั้งค่าภาษา เป้าหมาย และขนาดอักษร',
                 },
                 {
                   key: 'onboarding' as const,
                   label: isEn
-                    ? 'Welcome guide completion status (kerosign_onboarding_done_v1)'
-                    : 'สถานะการเปิดหน้าแนะนำครั้งแรก (kerosign_onboarding_done_v1)',
+                    ? 'Welcome guide completion status'
+                    : 'สถานะการเปิดหน้าแนะนำครั้งแรก',
                 },
               ] as const
             ).map((row) => (

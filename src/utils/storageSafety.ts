@@ -9,10 +9,49 @@ export type StorageWriteStatus = 'ok' | 'quota' | 'denied';
 
 export type StorageDomain =
   | 'progress'
+  | 'learning'
   | 'settings'
   | 'user'
   | 'companion'
   | 'onboarding';
+
+const ONBOARDING_GLOBAL_READ_FALLBACK_KEY = 'kerosign_onboarding_done_v1';
+let storageNamespaceOverride: string | null = null;
+
+function isLoopbackLocation(): boolean {
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname;
+  return host === 'localhost' || host === '127.0.0.1' || host === '::1';
+}
+
+export function setStorageNamespaceOverride(ns: string | null): void {
+  storageNamespaceOverride = ns ? (ns.endsWith(':') ? ns : `${ns}:`) : null;
+}
+
+/**
+ * Returns a dedicated storage prefix when running loopback synthetic QA fixtures
+ * so QA state persists across reloads within its own mode without ever touching
+ * or leaking into ordinary user records.
+ */
+export function getActiveStorageNamespace(): string | null {
+  if (storageNamespaceOverride !== null) return storageNamespaceOverride;
+  if (!isLoopbackLocation()) return null;
+  try {
+    const val = new URLSearchParams(window.location.search).get('fixture');
+    if (val === 'approved-synthetic') return 'qa:approved-synthetic:';
+    if (val === 'mixed-synthetic') return 'qa:mixed-synthetic:';
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function resolveScopedStorageKey(key: string): string {
+  const ns = getActiveStorageNamespace();
+  if (!ns) return key;
+  if (key.startsWith(ns)) return key;
+  return `${ns}${key}`;
+}
 
 export interface StorageReadSnapshot<T> {
   value: T;
@@ -93,8 +132,15 @@ export function safeReadRaw(key: string): {
   if (!storage) {
     return { status: 'denied', raw: null, errorMessage };
   }
+  const ns = getActiveStorageNamespace();
+  const scopedKey = resolveScopedStorageKey(key);
   try {
-    const raw = storage.getItem(key);
+    let raw = storage.getItem(scopedKey);
+    // Only allow read-only fallback for the onboarding flag so QA fixture scripts
+    // that seed ordinary onboarding still skip welcome without touching user data.
+    if (raw === null && ns && key === ONBOARDING_GLOBAL_READ_FALLBACK_KEY) {
+      raw = storage.getItem(key);
+    }
     if (raw === null) {
       return { status: 'missing', raw: null };
     }
@@ -110,17 +156,18 @@ export function safeReadRaw(key: string): {
 
 export function safeWriteRaw(key: string, serialized: string): StorageWriteResult {
   const { storage, errorMessage } = getSafeLocalStorage();
+  const scopedKey = resolveScopedStorageKey(key);
   if (!storage) {
-    return { ok: false, status: 'denied', key, errorMessage };
+    return { ok: false, status: 'denied', key: scopedKey, errorMessage };
   }
   try {
-    storage.setItem(key, serialized);
-    return { ok: true, status: 'ok', key };
+    storage.setItem(scopedKey, serialized);
+    return { ok: true, status: 'ok', key: scopedKey };
   } catch (err) {
     return {
       ok: false,
       status: classifyWriteError(err),
-      key,
+      key: scopedKey,
       errorMessage: err instanceof Error ? err.message : String(err),
     };
   }
@@ -129,8 +176,9 @@ export function safeWriteRaw(key: string, serialized: string): StorageWriteResul
 export function safeRemoveRaw(key: string): boolean {
   const { storage } = getSafeLocalStorage();
   if (!storage) return false;
+  const scopedKey = resolveScopedStorageKey(key);
   try {
-    storage.removeItem(key);
+    storage.removeItem(scopedKey);
     return true;
   } catch {
     return false;

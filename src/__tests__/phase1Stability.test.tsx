@@ -7,6 +7,7 @@ import { DuoDictionaryView, DictionaryFilterState } from '../components/DuoDicti
 import { KeroPond } from '../components/KeroPond';
 import { ViewErrorBoundary } from '../components/ViewErrorBoundary';
 import { SIGN_ENTRIES } from '../data/signData';
+import { createApprovedSyntheticCatalog } from '../data/syntheticFixtures';
 import {
   DEFAULT_PROGRESS,
   loadProgressSnapshot,
@@ -173,9 +174,10 @@ describe('Phase 1 stability, large text, dictionary lookup, and contextual navig
       await act(async () => {
         learnTab.click();
       });
-      const systemBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
-        (b) => b.textContent?.trim() === 'รอตรวจ'
+      const systemBtn = container.querySelector<HTMLButtonElement>(
+        '[data-testid="open-draft-shelf-btn"]'
       )!;
+      expect(systemBtn).not.toBeNull();
       await act(async () => {
         systemBtn.click();
       });
@@ -200,10 +202,11 @@ describe('Phase 1 stability, large text, dictionary lookup, and contextual navig
         root.render(<App />);
       });
 
-      // Mutate progress (switch system) and companion (save a word)
-      const draftBtn = Array.from(container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === 'รอตรวจ'
+      // Mutate progress (switch to draft shelf) and verify corrupt/future records stay intact
+      const draftBtn = container.querySelector<HTMLButtonElement>(
+        '[data-testid="open-draft-shelf-btn"]'
       )!;
+      expect(draftBtn).not.toBeNull();
       await act(async () => {
         draftBtn.click();
         await Promise.resolve();
@@ -260,10 +263,11 @@ describe('Phase 1 stability, large text, dictionary lookup, and contextual navig
         skipBtn.click();
       });
 
-      // Dirty in-memory progress by switching sign system
-      const draftBtn = Array.from(container.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === 'รอตรวจ'
+      // Dirty in-memory progress by switching to draft shelf
+      const draftBtn = container.querySelector<HTMLButtonElement>(
+        '[data-testid="open-draft-shelf-btn"]'
       )!;
+      expect(draftBtn).not.toBeNull();
       await act(async () => {
         draftBtn.click();
         await Promise.resolve();
@@ -1131,10 +1135,36 @@ describe('Phase 1 stability, large text, dictionary lookup, and contextual navig
       expect(container.querySelector<HTMLInputElement>('#ks-dict-search')?.value).toBe('');
     });
 
-    it('provides stacked compare systems access inside 430px mobile frame with explicit pending-review notice', async () => {
+    it('blocks unreviewed peer comparison and provides stacked compare inside 430px frame only for reviewed counterparts', async () => {
+      // 1) Default real unreviewed SIGN_ENTRIES blocks peer comparison while keeping draft note reachable
       localStorage.setItem('kerosign_onboarding_done_v1', '1');
       await act(async () => {
         root.render(<App />);
+      });
+      await clickNavTab('ค้นคำ');
+      await clickButtonContaining('สวัสดี', container.querySelector('main')!);
+
+      const realDialog = document.querySelector('[role="dialog"]')!;
+      expect(realDialog.textContent).not.toContain('เทียบระบบภาษามือ');
+      expect(realDialog.textContent).toContain('การเทียบแบบคู่ขนานเปิดเฉพาะเมื่อทั้งสองระบบผ่านการตรวจทาน');
+      const draftToggle = realDialog.querySelector<HTMLButtonElement>(
+        '[data-testid="pending-draft-toggle"]'
+      );
+      expect(draftToggle).not.toBeNull();
+      await act(async () => {
+        draftToggle!.click();
+      });
+      expect(draftToggle!.getAttribute('aria-pressed')).toBe('true');
+
+      // 2) Approved synthetic counterpart enables stacked vertical comparison inside 430px frame
+      await act(async () => {
+        root.unmount();
+      });
+      root = createRoot(container);
+      localStorage.clear();
+      localStorage.setItem('kerosign_onboarding_done_v1', '1');
+      await act(async () => {
+        root.render(<App signEntries={createApprovedSyntheticCatalog()} />);
       });
       await clickNavTab('ค้นคำ');
       await clickButtonContaining('สวัสดี', container.querySelector('main')!);
@@ -1151,17 +1181,14 @@ describe('Phase 1 stability, large text, dictionary lookup, and contextual navig
       });
       expect(compareBtn.getAttribute('aria-pressed')).toBe('true');
       expect(dialog.textContent).toContain('ภาษามือไทย (ThSL)');
-      expect(dialog.textContent).toContain('ชุดคำอธิบาย (รอตรวจทาน)');
-      expect(dialog.textContent).toContain(
-        'ชุดคำนี้ยังไม่ผ่านการตรวจทานว่าเป็น International Sign หรือ ASL'
-      );
+      expect(dialog.textContent).toContain('ASL');
 
-      // Clicking single-system tab exits compare cleanly
-      const thTab = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button[role="tab"]')).find(
-        (b) => b.textContent?.trim() === 'ไทย'
+      // Clicking the draft note toggle exits compare cleanly
+      const syntheticDraftToggle = dialog.querySelector<HTMLButtonElement>(
+        '[data-testid="pending-draft-toggle"]'
       )!;
       await act(async () => {
-        thTab.click();
+        syntheticDraftToggle.click();
       });
       expect(compareBtn.getAttribute('aria-pressed')).toBe('false');
     });

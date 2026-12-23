@@ -20,7 +20,7 @@ import {
   SignSystem,
   UiLanguage,
 } from '../types/sign';
-import { prepareLetters } from '../utils/prepareLetters';
+import { analyzeLetterBreakdown, MAX_LETTER_BREAKDOWN_GROUPS } from '../utils/prepareLetters';
 import { getUiCopy } from '../utils/i18n';
 import {
   DictionaryScope,
@@ -28,8 +28,11 @@ import {
   makeSignKey,
 } from '../utils/searchSigns';
 import {
+  canCompareCounterparts,
+  getContentTrustBadgeText,
   getSignPrimaryLabel,
   getSignSecondaryLabel,
+  getTargetLanguageLabel,
   resolveSignMedia,
 } from '../utils/signMedia';
 import { playTap } from '../utils/soundFx';
@@ -59,6 +62,8 @@ interface DuoDictionaryViewProps {
   onPracticeInCamera: (signId: string, speed: PlaybackSpeed, system: SignSystem) => void;
   pendingDictionaryReturn?: { signId: string; nonce: number } | null;
   onConsumeDictionaryReturn?: () => void;
+  signEntries?: SignEntry[];
+  onPlaybackActivityChange?: (playing: boolean) => void;
 }
 
 export const DuoDictionaryView: React.FC<DuoDictionaryViewProps> = ({
@@ -74,6 +79,8 @@ export const DuoDictionaryView: React.FC<DuoDictionaryViewProps> = ({
   onPracticeInCamera,
   pendingDictionaryReturn = null,
   onConsumeDictionaryReturn,
+  signEntries = SIGN_ENTRIES,
+  onPlaybackActivityChange,
 }) => {
   const copy = getUiCopy(uiLanguage);
   const { query, category, scope, videoOnly, selectedId } = filterState;
@@ -204,7 +211,7 @@ export const DuoDictionaryView: React.FC<DuoDictionaryViewProps> = ({
 
   const result = useMemo(
     () =>
-      filterSigns(SIGN_ENTRIES, {
+      filterSigns(signEntries, {
         query,
         category,
         system: signSystem,
@@ -213,7 +220,7 @@ export const DuoDictionaryView: React.FC<DuoDictionaryViewProps> = ({
         savedKeys,
         recentKeys,
       }),
-    [query, category, signSystem, videoOnly, scope, savedKeys, recentKeys]
+    [signEntries, query, category, signSystem, videoOnly, scope, savedKeys, recentKeys]
   );
 
   const previewHiddenItems = useMemo(() => {
@@ -259,6 +266,7 @@ export const DuoDictionaryView: React.FC<DuoDictionaryViewProps> = ({
   const handleCloseSheet = useCallback(() => {
     const closingId = selectedId;
     lastClosedWordIdRef.current = closingId;
+    onPlaybackActivityChange?.(false);
     setSheetOpen(false);
     onChangeFilterState((prev) => ({ ...prev, selectedId: null }));
     if (closingId) {
@@ -269,7 +277,7 @@ export const DuoDictionaryView: React.FC<DuoDictionaryViewProps> = ({
         }
       });
     }
-  }, [selectedId, onChangeFilterState]);
+  }, [selectedId, onChangeFilterState, onPlaybackActivityChange]);
 
   const handleScrollCategories = (delta: number) => {
     const el = categoryScrollRef.current;
@@ -314,7 +322,10 @@ export const DuoDictionaryView: React.FC<DuoDictionaryViewProps> = ({
 
   const renderDetailContent = (sign: SignEntry) => {
     const isSaved = savedKeys.includes(makeSignKey(detailLang, sign.id));
-    const activeParams = resolveSignMedia(sign, detailLang).params;
+    const resolvedMedia = resolveSignMedia(sign, detailLang);
+    const activeParams = resolvedMedia.params;
+    const compareCheck = canCompareCounterparts(sign);
+    const canCompareNow = compareCheck.allowed;
     const tipText =
       activeParams.memoryTip || (detailLang === 'isl' ? copy.systems.islReviewNote : '');
 
@@ -323,7 +334,7 @@ export const DuoDictionaryView: React.FC<DuoDictionaryViewProps> = ({
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <span className="text-xs font-bold text-ks-ink-secondary">
-              {detailLang === 'thsl' ? copy.systems.thslFull : copy.systems.islFull}
+              {getTargetLanguageLabel(resolvedMedia, uiLanguage)}
             </span>
             <h2 className="text-xl font-bold text-ks-ink">
               {getSignPrimaryLabel(sign, detailLang)}
@@ -368,73 +379,62 @@ export const DuoDictionaryView: React.FC<DuoDictionaryViewProps> = ({
           </div>
         )}
 
-        {/* Compare Toggle & System Tabs */}
+        {/* Primary ThSL track header + separate pending draft note toggle (no fake peer language tabs) */}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div
-            role="tablist"
-            aria-label={copy.systems.switchGroupLabel}
-            className="inline-flex rounded-control border-2 border-ks-border bg-ks-surface-subtle p-1"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={detailLang === 'thsl'}
-              onClick={() => {
-                playTap();
-                setShowCompare(false);
-                setDetailLang('thsl');
-              }}
-              className={`ks-focus-ring min-h-[44px] rounded-[8px] px-3 text-xs font-bold ${
-                detailLang === 'thsl'
-                  ? 'bg-ks-primary text-ks-primary-ink'
-                  : 'text-ks-ink-secondary'
-              }`}
-            >
-              {copy.systems.thslShort}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={detailLang === 'isl'}
-              onClick={() => {
-                playTap();
-                setShowCompare(false);
-                setDetailLang('isl');
-              }}
-              className={`ks-focus-ring min-h-[44px] rounded-[8px] px-3 text-xs font-bold ${
-                detailLang === 'isl'
-                  ? 'bg-ks-primary text-ks-primary-ink'
-                  : 'text-ks-ink-secondary'
-              }`}
-            >
-              {copy.systems.islShort}
-            </button>
-          </div>
-
           <button
             type="button"
-            aria-pressed={showCompare}
+            data-testid="pending-draft-toggle"
+            aria-pressed={detailLang === 'isl'}
             onClick={() => {
               playTap();
-              setShowCompare((v) => !v);
+              setShowCompare(false);
+              setDetailLang((prev) => (prev === 'isl' ? 'thsl' : 'isl'));
             }}
             className={`ks-focus-ring inline-flex max-w-full min-h-[44px] items-center gap-1.5 rounded-control border-2 px-3 py-1.5 text-left text-xs font-bold whitespace-normal break-words ${
-              showCompare
-                ? 'border-ks-primary-depth bg-ks-primary-soft text-ks-ink'
-                : 'border-ks-border bg-white text-ks-ink-secondary'
+              detailLang === 'isl'
+                ? 'border-ks-reward-depth bg-ks-reward-soft text-ks-reward-ink'
+                : 'border-ks-border-control/50 bg-white text-ks-ink-secondary hover:bg-ks-surface-subtle'
             }`}
           >
-            <GitCompare className="h-[16px] w-[16px] shrink-0" aria-hidden="true" />
-            <span>{copy.dictionary.compareSystems}</span>
+            <span>
+              {detailLang === 'isl'
+                ? copy.dictionary.closeDraftNote
+                : copy.dictionary.openDraftNote}
+            </span>
           </button>
+
+          {canCompareNow ? (
+            <button
+              type="button"
+              aria-pressed={showCompare}
+              onClick={() => {
+                playTap();
+                setShowCompare((v) => !v);
+              }}
+              className={`ks-focus-ring inline-flex max-w-full min-h-[44px] items-center gap-1.5 rounded-control border-2 px-3 py-1.5 text-left text-xs font-bold whitespace-normal break-words ${
+                showCompare
+                  ? 'border-ks-primary-depth bg-ks-primary-soft text-ks-ink'
+                  : 'border-ks-border bg-white text-ks-ink-secondary'
+              }`}
+            >
+              <GitCompare className="h-[16px] w-[16px] shrink-0" aria-hidden="true" />
+              <span>{copy.dictionary.compareSystems}</span>
+            </button>
+          ) : null}
         </div>
 
-        {/* Stacked vertical comparison inside 430px mobile frame, or single SignStage (tab switch unmounts previous video cleanly) */}
-        {showCompare ? (
+        {!canCompareNow && (
+          <p className="rounded-control border border-ks-border bg-ks-surface-subtle px-3 py-2 text-xs font-medium text-ks-ink-secondary">
+            {copy.dictionary.compareBlockedNote}
+          </p>
+        )}
+
+        {/* Stacked vertical comparison ONLY when both counterparts are reviewed & video-backed */}
+        {showCompare && canCompareNow ? (
           <div className="grid grid-cols-1 gap-3">
             <div className="rounded-control border border-ks-border bg-ks-canvas p-3">
               <div className="mb-2 text-xs font-bold text-ks-ink-secondary">
-                {copy.systems.thslFull}
+                {getTargetLanguageLabel(resolveSignMedia(sign, 'thsl'), uiLanguage)}
               </div>
               <SignStage
                 sign={sign}
@@ -443,16 +443,14 @@ export const DuoDictionaryView: React.FC<DuoDictionaryViewProps> = ({
                 speed={slowMode ? 0.5 : 1}
                 onSpeedChange={(spd) => setSlowMode(spd === 0.5)}
                 reducedMotion={reducedMotion}
+                onPlayingChange={onPlaybackActivityChange}
                 compact
               />
             </div>
             <div className="rounded-control border border-ks-border bg-ks-canvas p-3">
               <div className="mb-2 flex flex-wrap items-center gap-1.5">
                 <span className="text-xs font-bold text-ks-ink-secondary">
-                  {copy.systems.islFull}
-                </span>
-                <span className="rounded-md border border-ks-reward-depth bg-ks-reward-soft px-2 py-0.5 text-xs font-bold text-ks-reward-ink">
-                  {uiLanguage === 'en' ? 'Pending review' : 'รอตรวจทาน'}
+                  {getTargetLanguageLabel(resolveSignMedia(sign, 'isl'), uiLanguage)}
                 </span>
               </div>
               <SignStage
@@ -462,6 +460,7 @@ export const DuoDictionaryView: React.FC<DuoDictionaryViewProps> = ({
                 speed={slowMode ? 0.5 : 1}
                 onSpeedChange={(spd) => setSlowMode(spd === 0.5)}
                 reducedMotion={reducedMotion}
+                onPlayingChange={onPlaybackActivityChange}
                 compact
               />
             </div>
@@ -475,6 +474,7 @@ export const DuoDictionaryView: React.FC<DuoDictionaryViewProps> = ({
             speed={slowMode ? 0.5 : 1}
             onSpeedChange={(spd) => setSlowMode(spd === 0.5)}
             reducedMotion={reducedMotion}
+            onPlayingChange={onPlaybackActivityChange}
             autoPlay={!reducedMotion}
           />
         )}
@@ -556,7 +556,7 @@ export const DuoDictionaryView: React.FC<DuoDictionaryViewProps> = ({
   const allCategoryMatchesLackVideo =
     activeVideoFilter &&
     result.emptyReason === 'hidden-by-category-filter' &&
-    !SIGN_ENTRIES.some((entry) => {
+    !signEntries.some((entry) => {
       const key = makeSignKey(signSystem, entry.id);
       if (scope === 'saved' && !savedKeys.includes(key)) return false;
       if (scope === 'recent' && !recentKeys.includes(key)) return false;
@@ -640,55 +640,80 @@ export const DuoDictionaryView: React.FC<DuoDictionaryViewProps> = ({
           </button>
         </div>
 
-        {/* Fingerspelling Speller */}
-        {showSpeller && (
-          <div className="space-y-2.5 rounded-control border-2 border-ks-reward-depth bg-ks-reward-soft p-3.5">
-            <label htmlFor="ks-speller-input" className="block text-xs font-bold text-ks-reward-ink">
-              {copy.dictionary.spellerDisclaimer}
-            </label>
-            <input
-              id="ks-speller-input"
-              type="text"
-              autoComplete="off"
-              value={spellText}
-              onChange={(e) => setSpellText(e.target.value)}
-              placeholder={copy.dictionary.spellerPlaceholder}
-              className="ks-focus-ring min-h-[44px] w-full rounded-control border-2 border-ks-border-control bg-white px-3 py-1.5 text-base font-medium text-ks-ink"
-            />
-            {spellText.trim() && (
-              <div className="flex flex-wrap gap-2">
-                {prepareLetters(spellText).map(({ ch, supported }, idx) => {
-                  if (ch === ' ') return <div key={idx} className="w-3" />;
-                  return (
-                    <div
-                      key={idx}
-                      title={supported ? ch : copy.dictionary.spellerUnsupported(ch)}
-                      className={`flex min-h-[48px] min-w-[44px] flex-col items-center justify-center rounded-control border-2 px-2 py-1 text-center ${
-                        supported
-                          ? 'border-ks-border bg-white text-ks-ink'
-                          : 'border-ks-correction-depth bg-ks-correction-soft text-ks-correction-ink'
-                      }`}
-                    >
-                      <span className="text-base font-bold">{ch}</span>
-                      {!supported && (
-                        <span className="text-[10px] font-bold">
-                          {uiLanguage === 'en' ? 'Unsupported' : 'ไม่รองรับ'}
-                        </span>
+        {/* Letter breakdown preview (not a fingerspelling lesson) */}
+        {showSpeller && (() => {
+          const breakdown = spellText.trim()
+            ? analyzeLetterBreakdown(spellText, MAX_LETTER_BREAKDOWN_GROUPS)
+            : null;
+          return (
+            <div className="space-y-2.5 rounded-control border-2 border-ks-reward-depth bg-ks-reward-soft p-3.5">
+              <label htmlFor="ks-speller-input" className="block text-xs font-bold text-ks-reward-ink">
+                {copy.dictionary.spellerDisclaimer}
+              </label>
+              <p className="text-xs font-semibold text-ks-ink-secondary">
+                {copy.dictionary.spellerLimitNote(MAX_LETTER_BREAKDOWN_GROUPS)}
+              </p>
+              <input
+                id="ks-speller-input"
+                type="text"
+                autoComplete="off"
+                value={spellText}
+                onChange={(e) => setSpellText(e.target.value)}
+                placeholder={copy.dictionary.spellerPlaceholder}
+                className="ks-focus-ring min-h-[44px] w-full rounded-control border-2 border-ks-border-control bg-white px-3 py-1.5 text-base font-medium text-ks-ink"
+              />
+              {breakdown && breakdown.items.length > 0 && (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap gap-2">
+                    {breakdown.items.map(({ ch, supported }, idx) => {
+                      if (ch === ' ') return <div key={idx} className="w-3" aria-hidden="true" />;
+                      return (
+                        <div
+                          key={idx}
+                          title={supported ? ch : copy.dictionary.spellerUnsupported(ch)}
+                          className={`flex min-h-[48px] min-w-[44px] flex-col items-center justify-center rounded-control border-2 px-2 py-1 text-center ${
+                            supported
+                              ? 'border-ks-border bg-white text-ks-ink'
+                              : 'border-ks-correction-depth bg-ks-correction-soft text-ks-correction-ink'
+                          }`}
+                        >
+                          <span className="text-base font-bold">{ch}</span>
+                          {!supported && (
+                            <span className="text-[10px] font-bold">
+                              {uiLanguage === 'en' ? 'Unsupported' : 'ไม่รองรับ'}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {breakdown.unsupportedChars.length > 0 && (
+                    <p role="status" className="text-xs font-bold text-ks-correction-ink">
+                      {copy.dictionary.spellerUnsupportedList(
+                        breakdown.unsupportedChars.join(' ')
                       )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
+                    </p>
+                  )}
+                  {breakdown.truncated && (
+                    <p role="status" className="text-xs font-bold text-ks-reward-ink">
+                      {copy.dictionary.spellerTruncated(
+                        breakdown.limit,
+                        breakdown.totalGroups
+                      )}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         {/* Scope Tabs + Asset-accurate Video Filter */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap gap-2" role="group" aria-label={uiLanguage === 'en' ? 'List scope' : 'ขอบเขตรายการ'}>
             {(
               [
-                { id: 'all' as DictionaryScope, label: `${copy.dictionary.scopeAll} (${SIGN_ENTRIES.length})` },
+                { id: 'all' as DictionaryScope, label: `${copy.dictionary.scopeAll} (${signEntries.length})` },
                 { id: 'saved' as DictionaryScope, label: `${copy.dictionary.scopeSaved} (${savedInSystemCount})` },
                 { id: 'recent' as DictionaryScope, label: `${copy.dictionary.scopeRecent} (${recentInSystemCount})` },
               ] as const
@@ -1014,11 +1039,7 @@ export const DuoDictionaryView: React.FC<DuoDictionaryViewProps> = ({
                       </div>
                       <div className="break-words text-xs font-medium leading-snug text-ks-ink-secondary">
                         {getSignSecondaryLabel(sign, signSystem)} ·{' '}
-                        {media.hasVideo
-                          ? uiLanguage === 'en'
-                            ? 'Video'
-                            : 'มีวิดีโอ'
-                          : copy.dictionary.noClipBadge}
+                        {getContentTrustBadgeText(media, uiLanguage)}
                       </div>
                     </div>
 
